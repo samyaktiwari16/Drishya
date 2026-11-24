@@ -1,0 +1,48 @@
+
+
+class TeacherRegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        # If 'role' is provided in request.data, dispatch through StaffRegisterSerializer
+        if "role" in request.data and request.data.get("role") != "TEACHER":
+            serializer = StaffRegisterSerializer(
+                data=request.data,
+                context={"request": request}
+            )
+            if serializer.is_valid():
+                result = serializer.save()
+                return Response(
+                    {
+                        "message": f"{result['role'].replace('_', ' ').title()} registered successfully",
+                        "username": result["user"].username,
+                        "employee_id": result["employee_id"],
+                        "role": result["user"].role,
+                    },
+                    status=status.HTTP_201_CREATED
+                )
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        serializer = TeacherRegisterSerializer(
+            data=request.data
+        )
+
+        if serializer.is_valid():
+            teacher = serializer.save()
+            return Response(
+                {
+                    "message": "Teacher registered successfully",
+                    "teacher_id": teacher.id,
+                    "username": teacher.user.username,
+                    "employee_id": teacher.employee_id,
+                    "role": teacher.user.role,
+                },
+                status=status.HTTP_201_CREATED
+            )
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
