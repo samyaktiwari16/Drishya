@@ -75,7 +75,9 @@ const NAVIGATION_CONFIG = {
   ],
   TEACHER: [
     { label: "Dashboard", to: "/teacher/dashboard", icon: LayoutDashboard },
+    { label: "Academic Results & Evaluations", to: "/teacher/academic-results", icon: Award },
     { label: "Students Directory", to: "/teacher/students-directory", icon: GraduationCap },
+    { label: "Teachers Directory", to: "/teacher/teachers/directory", icon: Users },
     { label: "Attendance", to: "/teacher/attendance", icon: UserCheck },
     { label: "Tests & Examinations", to: "/teacher/examinations", icon: FileCheck2 },
     { label: "Assignments & Marks", to: "/teacher/assignments", icon: ClipboardList },
@@ -196,7 +198,7 @@ export default function Sidebar({
         id="app-sidebar"
         className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
           isOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
-        } border-r border-slate-400 bg-rose-300 text-slate-800 dark:border-slate-800/90 dark:bg-gradient-to-r dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950 dark:text-slate-200`}
+        } border-r border-slate-400 bg-gradient-to-r from-blue-50 via-slate-200 to-indigo-100 text-slate-900 dark:border-slate-800/90 dark:bg-gradient-to-r dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950 dark:text-slate-200`}
       >
         {/* Brand Header */}
         <div className="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800/80 px-5 py-4.5">

@@ -18,6 +18,7 @@ import {
   Download,
   School,
   TrendingUp,
+  BarChart3,
 } from "lucide-react";
 import { toast } from "sonner";
 import Sidebar from "../../components/Sidebar";
@@ -25,6 +26,8 @@ import DashboardHeader from "../../components/DashboardHeader";
 import { Card, Badge, LoadingSpinner, EmptyState, SearchInput } from "../../components/UIComponents";
 import examinationsApi from "../../services/examinationsApi";
 import api from "../../services/api";
+import AcademicPerformanceSection from "../../components/AcademicPerformanceSection";
+import StudentAnswerInspectionModal from "../../components/StudentAnswerInspectionModal";
 
 export default function ManagementExaminationsPage() {
   const navigate = useNavigate();
@@ -50,6 +53,25 @@ export default function ManagementExaminationsPage() {
   const [selectedTest, setSelectedTest] = useState(null);
   const [testSubmissions, setTestSubmissions] = useState([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+
+  // Main Tabs & Answer Inspection State
+  const [activeMainTab, setActiveMainTab] = useState("performance"); // "performance" | "governance"
+  const [inspectSubmission, setInspectSubmission] = useState(null);
+  const [inspectModalOpen, setInspectModalOpen] = useState(false);
+
+  const handleInspectStudentSubmission = async (testId, attemptId) => {
+    if (!testId || !attemptId) {
+      toast.info("No submission attempt details found.");
+      return;
+    }
+    try {
+      const res = await examinationsApi.getSubmissionDetail(testId, attemptId);
+      setInspectSubmission(res.data);
+      setInspectModalOpen(true);
+    } catch (err) {
+      toast.error("Failed to load student's marked answers.");
+    }
+  };
 
   useEffect(() => {
     loadData();
@@ -134,8 +156,40 @@ export default function ManagementExaminationsPage() {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
-          {/* Top KPI Metrics */}
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Main Top Tab Switcher */}
+          <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-fit">
+            <button
+              type="button"
+              onClick={() => setActiveMainTab("performance")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeMainTab === "performance"
+                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs"
+                  : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
+              }`}
+            >
+              <BarChart3 size={15} className="text-emerald-600" />
+              <span>Academic Performance & Analytics</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMainTab("governance")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeMainTab === "governance"
+                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs"
+                  : "text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
+              }`}
+            >
+              <FileCheck2 size={15} className="text-indigo-600" />
+              <span>Scheduled Exams & Governance</span>
+            </button>
+          </div>
+
+          {activeMainTab === "performance" ? (
+            <AcademicPerformanceSection isPrincipal={isPrincipal} />
+          ) : (
+            <>
+              {/* Top KPI Metrics */}
+              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="flex items-center justify-between p-4">
               <div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total School Exams</p>
@@ -329,6 +383,8 @@ export default function ManagementExaminationsPage() {
               </table>
             </div>
           )}
+            </>
+          )}
         </main>
       </div>
 
@@ -394,6 +450,7 @@ export default function ManagementExaminationsPage() {
                         <th className="px-4 py-3 text-right">Marks Obtained</th>
                         <th className="px-4 py-3 text-right">Percentage</th>
                         <th className="px-4 py-3 text-center">Result</th>
+                        <th className="px-4 py-3 text-right">Marked Answers</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -426,6 +483,20 @@ export default function ManagementExaminationsPage() {
                               {sub.passed ? "PASSED" : "FAILED"}
                             </span>
                           </td>
+                          <td className="px-4 py-3 text-right">
+                            {sub.attempt_id || sub.id ? (
+                              <button
+                                type="button"
+                                onClick={() => handleInspectStudentSubmission(selectedTest.id, sub.attempt_id || sub.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 px-2 py-1 text-xs font-bold transition-colors"
+                              >
+                                <Eye size={12} />
+                                <span>Answers</span>
+                              </button>
+                            ) : (
+                              <span className="text-slate-400 text-xs italic">—</span>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -436,6 +507,13 @@ export default function ManagementExaminationsPage() {
           </div>
         </div>
       )}
+      {/* Student Marked Answers Inspection Modal */}
+      <StudentAnswerInspectionModal
+        isOpen={inspectModalOpen && Boolean(inspectSubmission)}
+        onClose={() => setInspectModalOpen(false)}
+        submissionDetail={inspectSubmission}
+        readOnly={true}
+      />
     </div>
   );
 }

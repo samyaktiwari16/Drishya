@@ -45,6 +45,7 @@ import StudentAttendancePage from "./pages/student/StudentAttendancePage";
 
 // Examinations Pages
 import TeacherExaminationsPage from "./pages/teacher/TeacherExaminationsPage";
+import TeacherAcademicResultsPage from "./pages/teacher/TeacherAcademicResultsPage";
 import StudentExaminationsPage from "./pages/student/StudentExaminationsPage";
 import StudentTestTakingPage from "./pages/student/StudentTestTakingPage";
 import ManagementExaminationsPage from "./pages/management/ManagementExaminationsPage";
@@ -127,6 +128,8 @@ function App() {
 
           {/* Teacher Routes */}
           <Route path="/teacher/dashboard" element={<TeacherDashboard />} />
+          <Route path="/teacher/academic-results" element={<TeacherAcademicResultsPage />} />
+          <Route path="/teacher/results-evaluation" element={<TeacherAcademicResultsPage />} />
           <Route path="/teacher/attendance" element={<TeacherAttendancePage />} />
           <Route path="/teacher/attendance/session/:sessionId" element={<TeacherLiveSessionPage />} />
           <Route path="/teacher/examinations" element={<TeacherExaminationsPage />} />
@@ -137,6 +140,8 @@ function App() {
           <Route path="/teacher/notices" element={<NoticePage />} />
           <Route path="/teacher/students-directory" element={<AllStudentsPage />} />
           <Route path="/teacher/students" element={<AllStudentsPage />} />
+          <Route path="/teacher/teachers/directory" element={<AllTeachersPage />} />
+          <Route path="/teacher/teachers-directory" element={<AllTeachersPage />} />
 
           {/* Management & Principal Routes */}
           <Route path="/management/dashboard" element={<ManagementDashboard />} />

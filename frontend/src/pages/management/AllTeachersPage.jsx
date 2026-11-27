@@ -37,6 +37,7 @@ export default function AllTeachersPage() {
     "MANAGEMENT"
   ).toUpperCase();
   const isPrincipal = userRole === "PRINCIPAL";
+  const isTeacher = userRole === "TEACHER";
   const canManageTeachers = userRole === "MANAGEMENT";
 
   const loadTeachers = useCallback(async () => {
@@ -145,13 +146,15 @@ export default function AllTeachersPage() {
           onOpenSidebar={() => setSidebarOpen(true)}
           actions={
             <div className="flex items-center gap-2">
-              <Link
-                to="/management/register-teacher"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-linear-to-r from-emerald-600 to-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:from-emerald-500 hover:to-teal-500 transition-all"
-              >
-                <Plus size={14} />
-                <span>Register Faculty</span>
-              </Link>
+              {canManageTeachers && (
+                <Link
+                  to="/management/register-teacher"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-linear-to-r from-emerald-600 to-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:from-emerald-500 hover:to-teal-500 transition-all"
+                >
+                  <Plus size={14} />
+                  <span>Register Faculty</span>
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={loadTeachers}
@@ -170,7 +173,7 @@ export default function AllTeachersPage() {
           {/* Breadcrumb Navigation */}
           <div className="flex items-center justify-between">
             <Link
-              to={isPrincipal ? "/principal/dashboard" : "/management/dashboard"}
+              to={isPrincipal ? "/principal/dashboard" : isTeacher ? "/teacher/dashboard" : "/management/dashboard"}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 transition-colors"
             >
               <ArrowLeft size={14} />
@@ -355,12 +358,14 @@ export default function AllTeachersPage() {
 
                     {/* Card Actions Footer */}
                     <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                      <Link
-                        to="/management/subjects"
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors"
-                      >
-                        Assign Subjects
-                      </Link>
+                      {(canManageTeachers || isPrincipal) ? (
+                        <Link
+                          to="/management/subjects"
+                          className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors"
+                        >
+                          Assign Subjects
+                        </Link>
+                      ) : <span />}
 
                       {canManageTeachers && (
                         <button

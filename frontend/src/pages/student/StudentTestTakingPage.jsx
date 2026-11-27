@@ -53,6 +53,21 @@ export default function StudentTestTakingPage() {
 
   // Debounce ref for saving
   const saveTimeoutRef = useRef(null);
+  const autoSubmittedRef = useRef(false);
+  const attemptDataRef = useRef(null);
+  const testDataRef = useRef(null);
+  const answersRef = useRef({});
+
+  // Synchronize state to refs to prevent stale closures
+  useEffect(() => {
+    attemptDataRef.current = attemptData;
+  }, [attemptData]);
+  useEffect(() => {
+    testDataRef.current = testData;
+  }, [testData]);
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
 
   // Load test taking data
   useEffect(() => {
@@ -154,45 +169,75 @@ export default function StudentTestTakingPage() {
     }
   };
 
-  const timerHasStartedRef = useRef(false);
-
   // Auto-submit when time expires
   const handleAutoSubmitOnTimeout = useCallback(async () => {
-    if (!timerHasStartedRef.current) return;
+    if (autoSubmittedRef.current) return;
+    autoSubmittedRef.current = true;
+
+    const currentAttempt = attemptDataRef.current;
+    const currentTest = testDataRef.current;
+
+    if (!currentAttempt) return;
+
+    // Check if auto_submit_on_expiry is specifically disabled
+    const isAutoSubmitEnabled = currentTest?.auto_submit_on_expiry !== false;
+
+    if (!isAutoSubmitEnabled) {
+      toast.warning("Time has expired! Auto-submit is turned off for this test. Please submit your answers.");
+      return;
+    }
+
     toast.warning("Time expired! Your test is being automatically submitted.");
-    if (!attemptData) return;
+
+    // Flush any pending save timeout
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+
+    setSubmitting(true);
     try {
-      await examinationsApi.submitAttempt(attemptData.id);
+      await examinationsApi.submitAttempt(currentAttempt.id);
+      setSubmittedResult({
+        timedOut: true,
+        message: "Your time expired. Your test has been automatically submitted and recorded.",
+      });
+    } catch (err) {
+      // If server already marked submitted or timed out, gracefully transition to completed view
       setSubmittedResult({
         timedOut: true,
         message: "Your time expired. All answered questions have been evaluated and recorded.",
       });
-    } catch (err) {
-      navigate("/student/examinations");
+    } finally {
+      setSubmitting(false);
     }
-  }, [attemptData, navigate]);
+  }, []);
 
-  // Timer Countdown Effect
+  // Timer Countdown Effect based on Server Deadline
   useEffect(() => {
-    if (secondsRemaining === null) return;
-    if (secondsRemaining > 0) {
-      timerHasStartedRef.current = true;
-    }
-    if (secondsRemaining <= 0) return;
+    if (!attemptData?.deadline) return;
 
-    timerIntervalRef.current = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(timerIntervalRef.current);
-          handleAutoSubmitOnTimeout();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const deadlineMs = new Date(attemptData.deadline).getTime();
+    if (isNaN(deadlineMs)) return;
 
-    return () => clearInterval(timerIntervalRef.current);
-  }, [secondsRemaining, handleAutoSubmitOnTimeout]);
+    const updateTimer = () => {
+      const now = Date.now();
+      const diffSecs = Math.max(0, Math.floor((deadlineMs - now) / 1000));
+      setSecondsRemaining(diffSecs);
+
+      if (diffSecs <= 0 && !autoSubmittedRef.current) {
+        if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+        handleAutoSubmitOnTimeout();
+      }
+    };
+
+    updateTimer();
+    timerIntervalRef.current = setInterval(updateTimer, 1000);
+
+    return () => {
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    };
+  }, [attemptData?.deadline, handleAutoSubmitOnTimeout]);
 
   // Auto-save answer to server
   const saveAnswerToServer = useCallback(

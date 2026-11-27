@@ -49,6 +49,8 @@ export const examinationsApi = {
     api.get(`${BASE}/management/`, { params }),
   getManagementAnalytics: (params = {}) =>
     api.get(`${BASE}/management/analytics/`, { params }),
+  getStudentAcademicDetail: (studentId) =>
+    api.get(`${BASE}/management/student-analytics/${studentId}/`),
 };
 
 export default examinationsApi;

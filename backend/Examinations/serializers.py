@@ -580,17 +580,35 @@ class AnswerEvaluationSerializer(serializers.ModelSerializer):
     question_content = serializers.CharField(source="question.content", read_only=True)
     question_type = serializers.CharField(source="question.question_type", read_only=True)
     question_marks = serializers.DecimalField(source="question.marks", max_digits=5, decimal_places=2, read_only=True)
+    question_order = serializers.IntegerField(source="question.order", read_only=True)
+    question_explanation = serializers.CharField(source="question.explanation", read_only=True)
+    question_numerical_answer = serializers.DecimalField(source="question.numerical_answer", max_digits=12, decimal_places=4, read_only=True)
+    question_numerical_tolerance = serializers.DecimalField(source="question.numerical_tolerance", max_digits=8, decimal_places=4, read_only=True)
+    question_accepted_blanks = serializers.JSONField(source="question.accepted_blanks", read_only=True)
+    question_match_pairs = serializers.JSONField(source="question.match_pairs", read_only=True)
+    question_accepted_keywords = serializers.JSONField(source="question.accepted_keywords", read_only=True)
     selected_options = QuestionOptionTeacherSerializer(many=True, read_only=True)
+    question_options = serializers.SerializerMethodField()
+    selected_option_ids = serializers.SerializerMethodField()
 
     class Meta:
         model = StudentAnswer
         fields = [
             "id",
             "question",
+            "question_order",
             "question_content",
             "question_type",
             "question_marks",
+            "question_options",
+            "question_explanation",
+            "question_numerical_answer",
+            "question_numerical_tolerance",
+            "question_accepted_blanks",
+            "question_match_pairs",
+            "question_accepted_keywords",
             "selected_options",
+            "selected_option_ids",
             "text_response",
             "numerical_response",
             "json_response",
@@ -601,6 +619,14 @@ class AnswerEvaluationSerializer(serializers.ModelSerializer):
             "saved_at",
         ]
 
+    def get_question_options(self, obj):
+        if not obj.question:
+            return []
+        return QuestionOptionTeacherSerializer(obj.question.options.all().order_by("order"), many=True).data
+
+    def get_selected_option_ids(self, obj):
+        return list(obj.selected_options.values_list("id", flat=True))
+
 
 class TestAttemptDetailSerializer(serializers.ModelSerializer):
     """Full detail of student attempt for teacher grading and evaluation."""
@@ -608,6 +634,7 @@ class TestAttemptDetailSerializer(serializers.ModelSerializer):
     student_username = serializers.CharField(source="student.user.username", read_only=True)
     admission_number = serializers.CharField(source="student.admission_number", read_only=True)
     answers = AnswerEvaluationSerializer(many=True, read_only=True)
+    all_questions_review = serializers.SerializerMethodField()
     test_title = serializers.CharField(source="test.title", read_only=True)
     test_total_marks = serializers.DecimalField(source="test.total_marks", max_digits=6, decimal_places=2, read_only=True)
 
@@ -632,7 +659,49 @@ class TestAttemptDetailSerializer(serializers.ModelSerializer):
             "evaluation_status",
             "overall_feedback",
             "answers",
+            "all_questions_review",
         ]
+
+    def get_all_questions_review(self, obj):
+        """
+        Returns full breakdown of every question in the test, showing student answers,
+        options selected, and whether skipped/unanswered.
+        """
+        test_questions = obj.test.questions.all().order_by("order")
+        existing_answers = {ans.question_id: ans for ans in obj.answers.all()}
+        result = []
+        for q in test_questions:
+            ans = existing_answers.get(q.id)
+            if ans:
+                result.append(AnswerEvaluationSerializer(ans).data)
+            else:
+                result.append({
+                    "id": f"unanswered_{q.id}",
+                    "question": q.id,
+                    "question_order": q.order,
+                    "question_content": q.content,
+                    "question_type": q.question_type,
+                    "question_marks": str(q.marks),
+                    "question_options": QuestionOptionTeacherSerializer(q.options.all().order_by("order"), many=True).data,
+                    "question_explanation": q.explanation or "",
+                    "question_numerical_answer": str(q.numerical_answer) if q.numerical_answer is not None else None,
+                    "question_numerical_tolerance": str(q.numerical_tolerance) if q.numerical_tolerance is not None else None,
+                    "question_accepted_blanks": q.accepted_blanks or [],
+                    "question_match_pairs": q.match_pairs or [],
+                    "question_accepted_keywords": q.accepted_keywords or [],
+                    "selected_options": [],
+                    "selected_option_ids": [],
+                    "text_response": "",
+                    "numerical_response": None,
+                    "json_response": {},
+                    "is_auto_graded": False,
+                    "is_correct": False,
+                    "marks_awarded": "0.00",
+                    "feedback": "",
+                    "saved_at": None,
+                    "is_unanswered": True,
+                })
+        return result
 
 
 class TestAuditLogSerializer(serializers.ModelSerializer):

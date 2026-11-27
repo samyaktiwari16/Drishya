@@ -23,6 +23,7 @@ from .views import (
     StudentTestResultView,
     ManagementTestListView,
     ManagementTestAnalyticsView,
+    ManagementStudentAcademicDetailView,
 )
 
 urlpatterns = [
@@ -55,4 +56,5 @@ urlpatterns = [
     # Management & Principal APIs
     path("management/", ManagementTestListView.as_view(), name="management-tests-list"),
     path("management/analytics/", ManagementTestAnalyticsView.as_view(), name="management-analytics"),
+    path("management/student-analytics/<int:student_id>/", ManagementStudentAcademicDetailView.as_view(), name="management-student-analytics"),
 ]

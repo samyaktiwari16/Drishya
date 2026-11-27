@@ -41,6 +41,7 @@ import {
   CheckCircle2,
   ArrowRight,
   FileCheck2,
+  BarChart3,
 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmWithToast } from "../../services/confirmToast";
@@ -648,6 +649,7 @@ export default function ManagementDashboard() {
 
   const navigation = [
     { label: "Dashboard", to: "/management/dashboard", icon: LayoutDashboard },
+    { label: "Academic Analytics", to: isPrincipal ? "/principal/examinations" : "/management/examinations", icon: BarChart3 },
     { label: "Timetable Hub", to: "/management/timetable", icon: CalendarDays },
     { label: "Library Overview", to: "/management/library", icon: Library },
     { label: "Class Sections", to: "/management/classes", icon: School },
@@ -766,8 +768,8 @@ export default function ManagementDashboard() {
                   to={isPrincipal ? "/principal/examinations" : "/management/examinations"}
                   className="flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-teal-600/30 hover:bg-teal-500 transition-all hover:scale-[1.02]"
                 >
-                  <FileCheck2 size={16} />
-                  Exams Oversight
+                  <BarChart3 size={16} />
+                  Academic Analytics
                 </Link>
                 <Link
                   to="/management/classes"

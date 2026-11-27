@@ -44,6 +44,8 @@ import { toast } from "sonner";
 import Modal from "../../components/Modal";
 
 import api from "../../services/api";
+import examinationsApi from "../../services/examinationsApi";
+import StudentAnswerInspectionModal from "../../components/StudentAnswerInspectionModal";
 import teacherIllustration from "../../assets/teacher_illustration.jpg";
 import Sidebar from "../../components/Sidebar";
 import ThemeToggle from "../../components/ThemeToggle";
@@ -120,6 +122,28 @@ export default function TeacherDashboard() {
   const [gradingMarks, setGradingMarks] = useState("");
   const [gradingRemarks, setGradingRemarks] = useState("");
   const [isSavingGrade, setIsSavingGrade] = useState(false);
+
+  // Student Answers Inspection Modal
+  const [inspectModalOpen, setInspectModalOpen] = useState(false);
+  const [inspectSubmissionDetail, setInspectSubmissionDetail] = useState(null);
+  const [loadingInspect, setLoadingInspect] = useState(false);
+
+  const handleInspectStudentAnswers = async (rawTestId, attemptId) => {
+    if (!rawTestId || !attemptId) {
+      toast.info("No online test submission recorded yet for this student.");
+      return;
+    }
+    setLoadingInspect(true);
+    try {
+      const res = await examinationsApi.getSubmissionDetail(rawTestId, attemptId);
+      setInspectSubmissionDetail(res.data);
+      setInspectModalOpen(true);
+    } catch (err) {
+      toast.error("Failed to load student's marked answers.");
+    } finally {
+      setLoadingInspect(false);
+    }
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -362,6 +386,14 @@ export default function TeacherDashboard() {
 
           {/* Responsibility-tailored Header Actions */}
           <div className="flex items-center gap-2.5 sm:gap-3">
+
+            <Link
+              to="/teacher/academic-results"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors"
+            >
+              <Award size={14} className="text-amber-600 dark:text-amber-400" />
+              <span>Academic Results</span>
+            </Link>
 
             <Link
               to="/teacher/attendance"
@@ -613,7 +645,7 @@ export default function TeacherDashboard() {
                     <span>Full Student Directory</span>
                   </Link>
                   <Link
-                    to="/principal/teachers-directory"
+                    to={isPrincipal ? "/principal/teachers-directory" : "/teacher/teachers/directory"}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
                   >
                     <Users size={14} />
@@ -734,8 +766,8 @@ export default function TeacherDashboard() {
                 {loading ? "—" : totalTeachersCount}
               </p>
               <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                <span className="text-emerald-700 dark:text-emerald-400 font-medium">Faculty Staff</span>
-                <Link to={isPrincipal ? "/principal/teachers-directory" : "/management/teachers-directory"} className="hover:underline flex items-center gap-0.5">
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium">Teachers</span>
+                <Link to={isPrincipal ? "/principal/teachers-directory" : "/teacher/teachers/directory"} className="hover:underline flex items-center gap-0.5">
                   Directory <ChevronRight size={12} />
                 </Link>
               </div>
@@ -972,295 +1004,58 @@ export default function TeacherDashboard() {
             </motion.div>
           </div>
 
-          {/* STUDENT ACADEMIC RESULTS & EVALUATIONS SECTION */}
+          {/* OPTION: CHECK STUDENT ACADEMIC RESULTS AND EVALUATION */}
           <motion.div
             id="student-results-section"
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, delay: 0.25 }}
-            className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-xs"
+            className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-linear-to-r from-emerald-50/60 via-white to-teal-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900/90 p-6 sm:p-8 shadow-xs"
           >
-            {/* Header with Title and Search/Filters */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 p-3 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800">
-                  <Award size={24} />
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="flex items-start gap-4">
+                <div className="rounded-2xl bg-emerald-600 p-3.5 text-white shadow-md shadow-emerald-600/25 shrink-0">
+                  <Award size={28} />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>Student Academic Results & Evaluations</span>
-                    <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-100 dark:border-emerald-800">
-                      {filteredMarks.length} Students
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                      Check Student Academic Result and Evaluation
+                    </h3>
+                    <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/80 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      {marksCount} Students Listed
                     </span>
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    View complete marks for tests and assignments listed by student. Provide and update marks directly.
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5 max-w-2xl leading-relaxed">
+                    View complete marks, evaluate tests and quizzes, inspect marked answers for every student question, grade assignment homework, and monitor class performance.
                   </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-300 font-medium">
+                      <FileCheck2 size={13} className="text-emerald-600 dark:text-emerald-400" />
+                      Tests & Online Exams
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-300 font-medium">
+                      <Eye size={13} className="text-indigo-600 dark:text-indigo-400" />
+                      Student Marked Answers
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-300 font-medium">
+                      <ClipboardList size={13} className="text-teal-600 dark:text-teal-400" />
+                      Assignment Grading
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              {/* Search & Class Filter */}
-              <div className="flex flex-wrap items-center gap-3">
-                {/* Submission status filter tabs */}
-                <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setSubmissionFilter("all")}
-                    className={`px-3 py-1 rounded-lg font-semibold transition-all ${
-                      submissionFilter === "all"
-                        ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                        : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    All
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSubmissionFilter("submitted")}
-                    className={`px-3 py-1 rounded-lg font-semibold transition-all ${
-                      submissionFilter === "submitted"
-                        ? "bg-teal-600 text-white shadow-xs"
-                        : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    Submitted Tests
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSubmissionFilter("not_submitted")}
-                    className={`px-3 py-1 rounded-lg font-semibold transition-all ${
-                      submissionFilter === "not_submitted"
-                        ? "bg-rose-600 text-white shadow-xs"
-                        : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    Not Submitted
-                  </button>
-                </div>
-
-                <div className="relative min-w-[200px]">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={studentSearch}
-                    onChange={(e) => setStudentSearch(e.target.value)}
-                    placeholder="Search student or roll no..."
-                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
                 <Link
-                  to="/teacher/assignments"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition-colors"
+                  to="/teacher/academic-results"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-emerald-600 to-teal-600 px-5 py-3 text-xs sm:text-sm font-bold text-white shadow-lg shadow-emerald-600/25 hover:from-emerald-500 hover:to-teal-500 transition-all hover:scale-[1.02]"
                 >
-                  <ClipboardList size={14} />
-                  <span>Assignments & Marks</span>
+                  <Award size={16} />
+                  <span>Check Student Academic Result and Evaluation</span>
+                  <ArrowRight size={15} />
                 </Link>
               </div>
-            </div>
-
-            {/* Students Results Listing */}
-            <div className="mt-6 space-y-4">
-              {filteredMarks.length === 0 ? (
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/40 p-12 text-center text-xs text-slate-400">
-                  <Award className="mx-auto text-slate-300 dark:text-slate-600 mb-2" size={32} />
-                  <p className="font-bold text-slate-700 dark:text-slate-300 text-sm">No student evaluations found</p>
-                  <p className="mt-1">Students will appear once assigned to your classes or when tests/assignments are created.</p>
-                </div>
-              ) : (
-                filteredMarks.map((student) => {
-                  const hasTests = student.marks && student.marks.length > 0;
-                  const hasAssignments = student.assignments && student.assignments.length > 0;
-
-                  return (
-                    <div
-                      key={student.student_id}
-                      className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-5 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all"
-                    >
-                      {/* Top Student Header */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/60 dark:border-slate-800">
-                        <div className="flex items-center gap-3">
-                          <div className="size-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold text-sm">
-                            {student.student_name ? student.student_name.charAt(0).toUpperCase() : "S"}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                                {student.student_name}
-                              </h4>
-                              <span className="font-mono text-[10px] bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded-md text-slate-600 dark:text-slate-300 font-semibold">
-                                {student.admission_number}
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                              Class: <strong className="text-emerald-700 dark:text-emerald-400">{student.class_section}</strong>
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 self-end sm:self-center">
-                          {student.overall_percentage != null && (
-                            <div className="text-right">
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Performance</span>
-                              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
-                                {student.overall_percentage}% Avg
-                              </span>
-                            </div>
-                          )}
-
-                          {/* Provide Marks Button */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenGradingModal(student)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition-colors"
-                          >
-                            <Edit3 size={13} />
-                            <span>Provide Marks</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Marks Grids: Tests & Assignments */}
-                      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                        {/* Tests */}
-                        <div className="rounded-xl border border-slate-100 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/60 p-3.5">
-                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mb-2.5">
-                            <FileCheck2 size={13} className="text-emerald-600" />
-                            Tests & Quizzes
-                          </span>
-
-                          {!hasTests ? (
-                            <p className="text-[11px] text-slate-400 italic">No tests recorded for this class section.</p>
-                          ) : (
-                            <div className="space-y-1.5">
-                              {student.marks.map((m, idx) => {
-                                const isSub = m.is_submitted || m.status === "SUBMITTED" || m.status === "EVALUATED" || m.status === "TIMED_OUT";
-                                const isEval = m.status === "EVALUATED";
-                                const isInProg = m.status === "IN_PROGRESS";
-
-                                return (
-                                  <div
-                                    key={m.test_id || idx}
-                                    className="flex items-center justify-between text-xs py-1.5 border-b border-slate-50 dark:border-slate-800/50 last:border-none"
-                                  >
-                                    <div className="min-w-0 pr-2">
-                                      <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="font-semibold text-slate-800 dark:text-slate-200">{m.test_name}</span>
-                                        <span className="text-[10px] text-slate-400">({m.subject})</span>
-                                        {/* EXPLICIT SUBMISSION STATUS BADGE */}
-                                        <span
-                                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                            isEval
-                                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                                              : isSub
-                                              ? "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
-                                              : isInProg
-                                              ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                                              : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-                                          }`}
-                                        >
-                                          {isEval
-                                            ? "Evaluated"
-                                            : isSub
-                                            ? (m.status === "TIMED_OUT" ? "Submitted (Time Expired)" : "Submitted")
-                                            : isInProg
-                                            ? "In Progress"
-                                            : "Not Submitted"}
-                                        </span>
-                                      </div>
-                                      {m.remarks && (
-                                        <p className="text-[10px] text-slate-500 italic mt-0.5">"{m.remarks}"</p>
-                                      )}
-                                    </div>
-                                    <div className="text-right shrink-0">
-                                      {m.marks_obtained != null ? (
-                                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                                          {m.marks_obtained} / {m.total_marks}
-                                        </span>
-                                      ) : isSub ? (
-                                        <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-400">Submitted</span>
-                                      ) : isInProg ? (
-                                        <span className="text-[10px] font-semibold text-amber-600">In Progress</span>
-                                      ) : (
-                                        <span className="text-[10px] font-medium text-rose-500">Not Submitted</span>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Assignments */}
-                        <div className="rounded-xl border border-slate-100 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/60 p-3.5">
-                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mb-2.5">
-                            <ClipboardList size={13} className="text-teal-600" />
-                            Assignments & Homework
-                          </span>
-
-                          {!hasAssignments ? (
-                            <p className="text-[11px] text-slate-400 italic">No assignments posted for this student.</p>
-                          ) : (
-                            <div className="space-y-1.5">
-                              {student.assignments.map((a, idx) => (
-                                <div
-                                  key={a.assignment_id || idx}
-                                  className="flex items-center justify-between text-xs py-1 border-b border-slate-50 dark:border-slate-800/50 last:border-none"
-                                >
-                                  <div className="min-w-0 pr-2">
-                                    <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">
-                                      {a.assignment_title}
-                                    </span>
-                                    <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                                      <span>{a.subject}</span>
-                                      {a.status && (
-                                        <span className={`px-1 rounded text-[9px] font-bold ${
-                                          a.status === "GRADED"
-                                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                                            : a.status === "SUBMITTED"
-                                            ? "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
-                                            : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                                        }`}>
-                                          {a.status}
-                                        </span>
-                                      )}
-                                      {a.file && (
-                                        <a
-                                          href={a.file}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
-                                        >
-                                          <Download size={10} /> File
-                                        </a>
-                                      )}
-                                    </div>
-                                    {a.remarks && (
-                                      <p className="text-[10px] text-slate-500 italic">"{a.remarks}"</p>
-                                    )}
-                                  </div>
-                                  <div className="text-right shrink-0">
-                                    {a.marks_obtained != null ? (
-                                      <span className="font-bold text-teal-600 dark:text-teal-400">
-                                        {a.marks_obtained} / {a.max_marks || 100}
-                                      </span>
-                                    ) : (
-                                      <span className="text-[11px] font-medium text-slate-400">
-                                        {a.status === "SUBMITTED" ? "Needs Grading" : "Pending"}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
             </div>
           </motion.div>
 
@@ -1558,6 +1353,14 @@ export default function TeacherDashboard() {
           </div>
         </form>
       </Modal>
+
+      {/* Student Answer Inspection Modal */}
+      <StudentAnswerInspectionModal
+        isOpen={inspectModalOpen && Boolean(inspectSubmissionDetail)}
+        onClose={() => setInspectModalOpen(false)}
+        submissionDetail={inspectSubmissionDetail}
+        readOnly={false}
+      />
     </div>
   );
 }

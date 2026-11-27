@@ -798,11 +798,11 @@ class StartOrResumeAttemptView(APIView):
                     elapsed = (now - attempt.started_at).total_seconds()
                     if elapsed >= (test_duration * 60):
                         grade_student_attempt(attempt)
-                        attempt.status = "TIMED_OUT"
+                        attempt.status = "SUBMITTED" if test.auto_submit_on_expiry else "TIMED_OUT"
                         attempt.submitted_at = attempt.deadline or now
                         attempt.save(update_fields=["status", "submitted_at"])
                         return Response(
-                            {"error": "Your test duration has expired.", "status": "TIMED_OUT"},
+                            {"error": "Your test duration has expired.", "status": attempt.status},
                             status=status.HTTP_400_BAD_REQUEST
                         )
                     else:
@@ -887,7 +887,7 @@ class CurrentAttemptView(APIView):
                 elapsed = (now - attempt.started_at).total_seconds()
                 if elapsed >= (test_duration * 60):
                     grade_student_attempt(attempt)
-                    attempt.status = "TIMED_OUT"
+                    attempt.status = "SUBMITTED" if test.auto_submit_on_expiry else "TIMED_OUT"
                     attempt.submitted_at = attempt.deadline or now
                     attempt.save(update_fields=["status", "submitted_at"])
                 else:
@@ -953,13 +953,42 @@ class SaveAnswerView(APIView):
         elif now > attempt.deadline:
             elapsed = (now - attempt.started_at).total_seconds()
             if elapsed >= (test_duration * 60):
-                grade_student_attempt(attempt)
-                attempt.status = "TIMED_OUT"
-                attempt.submitted_at = attempt.deadline or now
-                attempt.save(update_fields=["status", "submitted_at"])
+                # Save any incoming answers in the final submission request
+                answers_data = request.data.get("answers")
+                if answers_data is None:
+                    answers_data = [request.data]
+                with transaction.atomic():
+                    for item in answers_data:
+                        q_id = item.get("question_id")
+                        if not q_id:
+                            continue
+                        question = get_object_or_404(TestQuestion, id=q_id, test=attempt.test)
+                        ans, _ = StudentAnswer.objects.get_or_create(attempt=attempt, question=question)
+                        if "selected_option_ids" in item:
+                            opt_ids = item.get("selected_option_ids", [])
+                            options = QuestionOption.objects.filter(id__in=opt_ids, question=question)
+                            ans.selected_options.set(options)
+                        if "text_response" in item:
+                            ans.text_response = item.get("text_response", "")
+                        if "numerical_response" in item:
+                            num_val = item.get("numerical_response")
+                            ans.numerical_response = Decimal(str(num_val)) if num_val not in [None, ""] else None
+                        if "json_response" in item:
+                            ans.json_response = item.get("json_response", {})
+                        ans.save()
+
+                    grade_student_attempt(attempt)
+                    attempt.status = "SUBMITTED" if attempt.test.auto_submit_on_expiry else "TIMED_OUT"
+                    attempt.submitted_at = attempt.deadline or now
+                    attempt.save(update_fields=["status", "submitted_at"])
+
                 return Response(
-                    {"error": "Time expired. Your test has been submitted.", "status": "TIMED_OUT"},
-                    status=status.HTTP_400_BAD_REQUEST
+                    {
+                        "message": "Time expired. Your test has been submitted.",
+                        "status": attempt.status,
+                        "auto_submitted": bool(attempt.test.auto_submit_on_expiry)
+                    },
+                    status=status.HTTP_200_OK
                 )
             else:
                 attempt.deadline = attempt.started_at + timedelta(minutes=test_duration)
@@ -1015,8 +1044,13 @@ class SubmitAttemptView(APIView):
 
         if attempt.status in ["SUBMITTED", "EVALUATED"]:
             return Response(
-                {"error": "This test attempt has already been submitted."},
-                status=status.HTTP_400_BAD_REQUEST
+                {
+                    "message": "This test attempt has already been submitted.",
+                    "status": attempt.status,
+                    "already_submitted": True,
+                    "submitted_at": attempt.submitted_at,
+                },
+                status=status.HTTP_200_OK
             )
 
         with transaction.atomic():
@@ -1181,30 +1215,237 @@ class ManagementTestListView(APIView):
 
 
 class ManagementTestAnalyticsView(APIView):
-    """Institutional examination analytics dashboard."""
+    """Institutional & class-level examination and academic analytics dashboard."""
     permission_classes = [IsManagementOrPrincipalUser]
 
     def get(self, request):
-        total_tests = Test.objects.count()
-        published_tests = Test.objects.filter(status__in=["PUBLISHED", "ONGOING", "COMPLETED"]).count()
-        total_attempts = TestAttempt.objects.filter(status__in=["SUBMITTED", "EVALUATED"]).count()
+        class_section_id = request.query_params.get("class_section_id")
+        subject_id = request.query_params.get("subject_id")
 
-        evaluated_attempts = TestAttempt.objects.filter(status="EVALUATED")
+        # Base querysets
+        tests_qs = Test.objects.all()
+        attempts_qs = TestAttempt.objects.filter(status__in=["SUBMITTED", "EVALUATED", "TIMED_OUT"])
+        students_qs = StudentProfile.objects.filter(is_active=True).select_related("user", "class_section")
+
+        if class_section_id and str(class_section_id).lower() not in ["all", ""]:
+            tests_qs = tests_qs.filter(class_section_id=class_section_id)
+            attempts_qs = attempts_qs.filter(test__class_section_id=class_section_id)
+            students_qs = students_qs.filter(class_section_id=class_section_id)
+
+        if subject_id and str(subject_id).lower() not in ["all", ""]:
+            tests_qs = tests_qs.filter(subject_id=subject_id)
+            attempts_qs = attempts_qs.filter(test__subject_id=subject_id)
+
+        total_tests = tests_qs.count()
+        published_tests = tests_qs.filter(status__in=["PUBLISHED", "ONGOING", "COMPLETED"]).count()
+        total_attempts = attempts_qs.count()
+
+        evaluated_attempts = attempts_qs.filter(
+            status__in=["EVALUATED", "SUBMITTED", "TIMED_OUT"],
+            percentage__isnull=False
+        )
         avg_percentage = evaluated_attempts.aggregate(avg=Avg("percentage"))["avg"] or 0.0
         passed_count = evaluated_attempts.filter(passed=True).count()
         pass_rate = round((passed_count / evaluated_attempts.count() * 100), 1) if evaluated_attempts.count() > 0 else 0.0
+        top_score = evaluated_attempts.aggregate(max_score=Max("percentage"))["max_score"] or 0.0
+        lowest_score = evaluated_attempts.aggregate(min_score=Min("percentage"))["min_score"] or 0.0
 
-        # Subject-wise statistics
-        subjects = Subject.objects.annotate(
-            tests_count=Count("examination_tests"),
-            avg_score=Avg("examination_tests__attempts__percentage")
-        ).values("id", "name", "code", "tests_count", "avg_score")
+        # Score distribution for Donut / Pie Chart:
+        dist_count = evaluated_attempts.filter(percentage__gte=75).count()
+        first_count = evaluated_attempts.filter(percentage__gte=60, percentage__lt=75).count()
+        second_count = evaluated_attempts.filter(percentage__gte=40, percentage__lt=60).count()
+        needs_count = evaluated_attempts.filter(percentage__lt=40).count()
+        total_eval = evaluated_attempts.count() or 1
+
+        score_distribution = {
+            "distinction": {"count": dist_count, "percentage": round((dist_count / total_eval) * 100, 1), "label": "Distinction (≥75%)"},
+            "first_class": {"count": first_count, "percentage": round((first_count / total_eval) * 100, 1), "label": "First Class (60-74%)"},
+            "second_class": {"count": second_count, "percentage": round((second_count / total_eval) * 100, 1), "label": "Second Class (40-59%)"},
+            "needs_attention": {"count": needs_count, "percentage": round((needs_count / total_eval) * 100, 1), "label": "Needs Improvement (<40%)"},
+        }
+
+        # Subject-wise statistics for Bar Graph
+        subject_analytics = []
+        subjects = Subject.objects.all()
+        for subj in subjects:
+            subj_tests = tests_qs.filter(subject=subj)
+            s_tests_count = subj_tests.count()
+            subj_attempts = attempts_qs.filter(test__subject=subj, percentage__isnull=False)
+            if s_tests_count == 0 and subj_attempts.count() == 0 and class_section_id:
+                continue
+            subj_avg = subj_attempts.aggregate(avg=Avg("percentage"))["avg"] or 0.0
+            subj_passed = subj_attempts.filter(passed=True).count()
+            subj_pass_rate = round((subj_passed / subj_attempts.count() * 100), 1) if subj_attempts.count() > 0 else 0.0
+            subject_analytics.append({
+                "id": subj.id,
+                "name": subj.name,
+                "code": subj.code,
+                "tests_count": s_tests_count,
+                "submissions_count": subj_attempts.count(),
+                "avg_score": round(float(subj_avg), 1),
+                "pass_rate": subj_pass_rate,
+            })
+
+        # Class-wise comparison statistics
+        class_analytics = []
+        for cs in ClassSection.objects.all().order_by("standard", "section"):
+            cs_students = StudentProfile.objects.filter(class_section=cs, is_active=True).count()
+            cs_tests = Test.objects.filter(class_section=cs)
+            cs_attempts = TestAttempt.objects.filter(
+                test__class_section=cs,
+                status__in=["SUBMITTED", "EVALUATED", "TIMED_OUT"],
+                percentage__isnull=False
+            )
+            cs_avg = cs_attempts.aggregate(avg=Avg("percentage"))["avg"] or 0.0
+            cs_passed = cs_attempts.filter(passed=True).count()
+            cs_pass_rate = round((cs_passed / cs_attempts.count() * 100), 1) if cs_attempts.count() > 0 else 0.0
+            class_analytics.append({
+                "id": cs.id,
+                "name": str(cs),
+                "standard": cs.standard,
+                "section": cs.section,
+                "student_count": cs_students,
+                "tests_count": cs_tests.count(),
+                "submissions_count": cs_attempts.count(),
+                "avg_score": round(float(cs_avg), 1),
+                "pass_rate": cs_pass_rate,
+            })
+
+        # Individual students performance roster
+        students_performance = []
+        attempts_by_student = {}
+        for att in attempts_qs.select_related("test", "test__subject"):
+            attempts_by_student.setdefault(att.student_id, []).append(att)
+
+        for s in students_qs.order_by("admission_number")[:100]:
+            s_attempts = attempts_by_student.get(s.id, [])
+            tests_taken = len(s_attempts)
+            scores = [float(att.percentage) for att in s_attempts if att.percentage is not None]
+            s_avg = round(sum(scores) / len(scores), 1) if scores else 0.0
+            s_max = round(max(scores), 1) if scores else 0.0
+            s_pass_count = sum(1 for att in s_attempts if att.passed)
+            s_fail_count = tests_taken - s_pass_count
+
+            tier = "Needs Attention"
+            if s_avg >= 75:
+                tier = "Distinction"
+            elif s_avg >= 60:
+                tier = "First Class"
+            elif s_avg >= 40:
+                tier = "Second Class"
+
+            students_performance.append({
+                "student_id": s.id,
+                "admission_number": s.admission_number,
+                "student_name": s.user.get_full_name() or s.user.username,
+                "class_section_id": s.class_section_id,
+                "class_section_name": str(s.class_section),
+                "tests_taken": tests_taken,
+                "average_score": s_avg,
+                "highest_score": s_max,
+                "pass_count": s_pass_count,
+                "fail_count": s_fail_count,
+                "tier": tier,
+                "tests_detail": [
+                    {
+                        "test_id": att.test_id,
+                        "attempt_id": att.id,
+                        "test_title": att.test.title,
+                        "subject_name": att.test.subject.name,
+                        "total_marks": str(att.test.total_marks),
+                        "marks_obtained": str(att.total_marks_obtained) if att.total_marks_obtained is not None else "0.00",
+                        "percentage": str(att.percentage) if att.percentage is not None else "0.0",
+                        "passed": att.passed,
+                        "status": att.status,
+                        "submitted_at": att.submitted_at,
+                    }
+                    for att in s_attempts
+                ],
+            })
 
         return Response({
             "total_tests": total_tests,
             "published_tests": published_tests,
             "total_attempts": total_attempts,
-            "average_percentage": round(avg_percentage, 1),
+            "total_students": students_qs.count(),
+            "average_percentage": round(float(avg_percentage), 1),
             "pass_percentage": pass_rate,
-            "subject_analytics": list(subjects),
+            "top_score": round(float(top_score), 1),
+            "lowest_score": round(float(lowest_score), 1),
+            "score_distribution": score_distribution,
+            "subject_analytics": subject_analytics,
+            "class_analytics": class_analytics,
+            "students_performance": students_performance,
+        })
+
+
+class ManagementStudentAcademicDetailView(APIView):
+    """Returns detailed academic profile and evaluation history of an individual student for Management and Principal."""
+    permission_classes = [IsManagementOrPrincipalUser]
+
+    def get(self, request, student_id):
+        student = get_object_or_404(
+            StudentProfile.objects.select_related("user", "class_section", "class_section__class_teacher__user"),
+            id=student_id
+        )
+
+        attempts = TestAttempt.objects.filter(
+            student=student
+        ).select_related("test", "test__subject", "test__teacher__user").order_by("-submitted_at")
+
+        tests_data = []
+        subject_scores = {}
+        for att in attempts:
+            pct = float(att.percentage) if att.percentage is not None else 0.0
+            s_name = att.test.subject.name
+            subject_scores.setdefault(s_name, []).append(pct)
+
+            tests_data.append({
+                "attempt_id": att.id,
+                "test_id": att.test.id,
+                "test_title": att.test.title,
+                "subject": s_name,
+                "total_marks": str(att.test.total_marks),
+                "passing_marks": str(att.test.passing_marks),
+                "marks_obtained": str(att.total_marks_obtained) if att.total_marks_obtained is not None else "0.00",
+                "percentage": round(pct, 1),
+                "status": att.status,
+                "evaluation_status": att.evaluation_status,
+                "passed": att.passed,
+                "submitted_at": att.submitted_at,
+                "teacher_name": att.test.teacher.user.get_full_name() if (att.test.teacher and att.test.teacher.user) else "Faculty",
+                "overall_feedback": att.overall_feedback or "",
+            })
+
+        all_pcts = [t["percentage"] for t in tests_data if t["status"] in ["SUBMITTED", "EVALUATED", "TIMED_OUT"]]
+        avg_score = round(sum(all_pcts) / len(all_pcts), 1) if all_pcts else 0.0
+        highest_score = round(max(all_pcts), 1) if all_pcts else 0.0
+
+        subject_breakdown = [
+            {
+                "subject": s,
+                "avg_percentage": round(sum(scores) / len(scores), 1),
+                "tests_count": len(scores)
+            }
+            for s, scores in subject_scores.items()
+        ]
+
+        class_teacher_name = None
+        if student.class_section and student.class_section.class_teacher and student.class_section.class_teacher.user:
+            class_teacher_name = student.class_section.class_teacher.user.get_full_name()
+
+        return Response({
+            "student_id": student.id,
+            "student_name": student.user.get_full_name() or student.user.username,
+            "admission_number": student.admission_number,
+            "roll_number": getattr(student, "roll_number", "") or student.admission_number,
+            "email": student.user.email,
+            "class_section": str(student.class_section),
+            "class_teacher": class_teacher_name,
+            "total_tests_taken": len(tests_data),
+            "average_percentage": avg_score,
+            "highest_percentage": highest_score,
+            "pass_count": sum(1 for t in tests_data if t["passed"]),
+            "tests": tests_data,
+            "subject_breakdown": subject_breakdown,
         })

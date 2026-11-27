@@ -63,7 +63,10 @@ export default function StudentExaminationsPage() {
   const availableTests = useMemo(() => {
     return tests.filter((t) => {
       const isLive = t.status === "PUBLISHED" || t.status === "ONGOING";
-      const notCompleted = t.attempt_status !== "SUBMITTED" && t.attempt_status !== "EVALUATED";
+      const notCompleted =
+        t.attempt_status !== "SUBMITTED" &&
+        t.attempt_status !== "EVALUATED" &&
+        t.attempt_status !== "TIMED_OUT";
       return isLive && notCompleted;
     });
   }, [tests]);
@@ -271,7 +274,8 @@ export default function StudentExaminationsPage() {
                 const isAvailable =
                   (t.status === "PUBLISHED" || t.status === "ONGOING") &&
                   t.attempt_status !== "SUBMITTED" &&
-                  t.attempt_status !== "EVALUATED";
+                  t.attempt_status !== "EVALUATED" &&
+                  t.attempt_status !== "TIMED_OUT";
                 const isInProgress = t.attempt_status === "IN_PROGRESS";
                 const isSubmitted =
                   t.attempt_status === "SUBMITTED" ||
