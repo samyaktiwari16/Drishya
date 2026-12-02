@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useLenisGsap } from "../../effect/useLenisGsap";
 import {
   BookOpen,
   BookMarked,
@@ -92,19 +93,9 @@ export default function LibrarianDashboard() {
   const [timetable, setTimetable] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [scrollY, setScrollY] = useState(0);
+  const pageRef = useRef(null);
 
-  useEffect(() => {
-    const handleScroll = () => {
-      const currentY = window.scrollY || document.documentElement.scrollTop || 0;
-      setScrollY(currentY);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true, capture: true });
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll, { capture: true });
-  }, []);
-
-  const heroFadeOpacity = Math.max(0.18, 1 - scrollY / 320);
+  useLenisGsap(pageRef, [loading, Boolean(dash), Boolean(reports)]);
 
   const username =
     localStorage.getItem("username") ||
@@ -135,7 +126,7 @@ export default function LibrarianDashboard() {
   useEffect(() => { loadData(); }, [loadData]);
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
+    <div ref={pageRef} className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
       <Sidebar
         role="LIBRARIAN"
         isOpen={sidebarOpen}
@@ -187,14 +178,11 @@ export default function LibrarianDashboard() {
         {/* Main Content */}
         <main className="flex-1 space-y-6 p-4 sm:p-6 max-w-7xl w-full mx-auto">
 
-          {/* Hero Banner with Scroll FadeOut */}
-          <div
-            style={{ opacity: heroFadeOpacity, transition: "opacity 0.15s ease-out" }}
-            className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-emerald-900/40"
-          >
+          {/* Hero Banner with GSAP Scroll-Triggered Fade Out & Parallax */}
+          <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-emerald-900/40">
             <div className="absolute inset-0 pointer-events-none">
-              <div className="absolute right-0 top-0 -mt-8 -mr-8 size-64 rounded-full bg-emerald-500/10 blur-3xl animate-pulse-glow" />
-              <div className="absolute left-1/3 bottom-0 -mb-8 size-52 rounded-full bg-green-500/10 blur-3xl animate-orb-2" />
+              <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-8 -mr-8 size-64 rounded-full bg-emerald-500/15 blur-3xl animate-pulse-glow" />
+              <div data-speed="25" className="gsap-parallax absolute left-1/3 bottom-0 -mb-8 size-52 rounded-full bg-green-500/15 blur-3xl animate-orb-2" />
             </div>
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
               <div>
@@ -227,9 +215,10 @@ export default function LibrarianDashboard() {
             <LoadingSpinner text="Loading library statistics..." />
           ) : (
             <>
-              {/* KPI Stats */}
-              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              {/* KPI Stats - Staggered Reveal */}
+              <section className="gsap-stagger-group grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 <StatCard
+                  className="gsap-stagger-item"
                   title="Total Books"
                   value={dash?.total_books ?? "—"}
                   icon={BookOpen}
@@ -237,6 +226,7 @@ export default function LibrarianDashboard() {
                   subtitle="Active titles"
                 />
                 <StatCard
+                  className="gsap-stagger-item"
                   title="Total Copies"
                   value={dash?.total_copies ?? "—"}
                   icon={Library}
@@ -244,6 +234,7 @@ export default function LibrarianDashboard() {
                   subtitle="Physical copies"
                 />
                 <StatCard
+                  className="gsap-stagger-item"
                   title="Available"
                   value={dash?.available_copies ?? "—"}
                   icon={CalendarCheck2}
@@ -251,6 +242,7 @@ export default function LibrarianDashboard() {
                   subtitle="Ready to issue"
                 />
                 <StatCard
+                  className="gsap-stagger-item"
                   title="Currently Issued"
                   value={dash?.issued_count ?? "—"}
                   icon={BookMarked}
@@ -258,6 +250,7 @@ export default function LibrarianDashboard() {
                   subtitle="Checked out"
                 />
                 <StatCard
+                  className="gsap-stagger-item"
                   title="Overdue"
                   value={dash?.overdue_count ?? "—"}
                   icon={AlertTriangle}
@@ -265,6 +258,7 @@ export default function LibrarianDashboard() {
                   subtitle="Past due date"
                 />
                 <StatCard
+                  className="gsap-stagger-item"
                   title="Outstanding Fines"
                   value={dash?.total_outstanding_fines ? `₹${Number(dash.total_outstanding_fines).toFixed(0)}` : "₹0"}
                   icon={DollarSign}
@@ -274,14 +268,14 @@ export default function LibrarianDashboard() {
               </section>
 
               {/* Quick Actions + Recent Issues */}
-              <div className="grid gap-4 lg:grid-cols-3">
+              <div className="gsap-parallax-reveal grid gap-4 lg:grid-cols-3" data-offset="32">
                 {/* Quick Actions */}
                 <Card className="lg:col-span-1">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
                     <TrendingDown size={16} className="text-emerald-500" />
                     Quick Actions
                   </h3>
-                  <div className="space-y-2">
+                  <div className="gsap-stagger-group space-y-2">
                     {[
                       { label: "Issue a Book", to: "/librarian/issue", icon: BookMarked, color: "emerald" },
                       { label: "Process Return", to: "/librarian/issued-books", icon: BookX, color: "orange" },
@@ -293,7 +287,7 @@ export default function LibrarianDashboard() {
                       <Link
                         key={to}
                         to={to}
-                        className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all bg-${color}-50/50 dark:bg-${color}-950/20 border border-${color}-100 dark:border-${color}-900/30 text-${color}-700 dark:text-${color}-300 hover:bg-${color}-100/70 dark:hover:bg-${color}-950/40`}
+                        className={`gsap-stagger-item flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all bg-${color}-50/50 dark:bg-${color}-950/20 border border-${color}-100 dark:border-${color}-900/30 text-${color}-700 dark:text-${color}-300 hover:bg-${color}-100/70 dark:hover:bg-${color}-950/40`}
                       >
                         <div className="flex items-center gap-2">
                           <Icon size={14} />
@@ -336,6 +330,7 @@ export default function LibrarianDashboard() {
 
               {/* Reports Summary */}
               {reports && (
+                <div className="gsap-reveal">
                 <Card>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
                     <TrendingDown size={16} className="text-orange-500" />
@@ -378,6 +373,7 @@ export default function LibrarianDashboard() {
                     </div>
                   )}
                 </Card>
+                </div>
               )}
             </>
           )}

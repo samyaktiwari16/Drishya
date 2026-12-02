@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { useLenisGsap } from "../../effect/useLenisGsap";
 import {
   School,
   Users,
@@ -43,6 +43,7 @@ export default function ClassSectionStudentsPage() {
   const [teachers, setTeachers] = useState([]);
   const [classTeacher, setClassTeacher] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
+  const pageRef = useRef(null);
 
   // Search, filter, and sort state
   const [search, setSearch] = useState("");
@@ -243,8 +244,10 @@ export default function ClassSectionStudentsPage() {
         classTeacher.username
       : classSection?.class_teacher_name || "Unassigned Faculty");
 
+  useLenisGsap(pageRef, [loading, filteredStudents.length, sortBy, sortOrder, statusFilter, search]);
+
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
+    <div ref={pageRef} className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
       <Sidebar
         role={userRole}
         isOpen={sidebarOpen}
@@ -314,13 +317,10 @@ export default function ClassSectionStudentsPage() {
             </div>
           </div>
 
-          {/* Hero Banner */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-900 via-emerald-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-slate-800"
-          >
+          {/* Hero Banner with GSAP Scroll-Triggered Fade Out & Parallax */}
+          <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-900 via-emerald-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-slate-800">
+            <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-64 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
+            <div data-speed="25" className="gsap-parallax absolute left-1/3 bottom-0 -mb-10 size-52 rounded-full bg-teal-500/15 blur-3xl pointer-events-none" />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="space-y-2.5 max-w-2xl">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-semibold text-emerald-300 border border-emerald-400/20">
@@ -379,10 +379,10 @@ export default function ClassSectionStudentsPage() {
                 )}
               </div>
             </div>
-          </motion.div>
+          </div>
 
-          {/* Search, Filter & Sort Controls */}
-          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          {/* Search, Filter & Sort Controls with Parallax Reveal */}
+          <div data-offset="24" className="gsap-parallax-reveal flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             {/* Search Input */}
             <div className="relative flex-1">
               <Search
@@ -481,7 +481,7 @@ export default function ClassSectionStudentsPage() {
               </div>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="gsap-reveal overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                 <div>
                   <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -524,7 +524,7 @@ export default function ClassSectionStudentsPage() {
                       return (
                         <tr
                           key={stu.id}
-                          className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                          className="gsap-batch-item hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                         >
                           <td className="py-3.5 px-4 text-center text-slate-400 font-mono text-[11px]">
                             {index + 1}

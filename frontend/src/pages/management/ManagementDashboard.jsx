@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useLenisGsap } from "../../effect/useLenisGsap";
 import {
   Users,
   GraduationCap,
@@ -122,19 +123,7 @@ export default function ManagementDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [scrollY, setScrollY] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const currentY = window.scrollY || document.documentElement.scrollTop || 0;
-      setScrollY(currentY);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true, capture: true });
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll, { capture: true });
-  }, []);
-
-  const heroFadeOpacity = Math.max(0.18, 1 - scrollY / 320);
+  const pageRef = useRef(null);
 
   // Interactive Hub state for Teacher-Subject & Class Section Allocation
   const [hubTab, setHubTab] = useState("class-allocation"); // 'class-allocation' | 'teacher-subjects'
@@ -659,8 +648,17 @@ export default function ManagementDashboard() {
     { label: "Notice Board", to: "/notices", icon: Bell },
   ];
 
+  useLenisGsap(pageRef, [
+    loading,
+    dirTab,
+    hubTab,
+    filteredPersonnel.length,
+    allocationsForSelectedClass.length,
+    notices.length,
+  ]);
+
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
+    <div ref={pageRef} className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
       <Sidebar role={userRole} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {/* Main Content Area */}
@@ -715,18 +713,15 @@ export default function ManagementDashboard() {
 
         {/* Dashboard Body */}
         <main className="flex-1 space-y-6 p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          {/* Executive Welcome Hero Banner with Small Illustration Image and Scroll FadeOut */}
-          <div
-            style={{ opacity: heroFadeOpacity, transition: "opacity 0.15s ease-out" }}
-            className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800"
-          >
-            <div className="absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-            <div className="absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
+          {/* Executive Welcome Hero Banner with GSAP Scroll-Triggered Fade Out & Parallax */}
+          <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800">
+            <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
+            <div data-speed="25" className="gsap-parallax absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/15 blur-3xl pointer-events-none" />
 
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
                 {/* Small Illustration Image */}
-                <div className="relative shrink-0">
+                <div data-speed="-12" className="gsap-parallax relative shrink-0">
                   <div className="size-20 sm:size-24 rounded-2xl overflow-hidden border-2 border-emerald-400/30 shadow-lg shadow-emerald-950/50 bg-emerald-900/40">
                     <img
                       src={managementIllustration}
@@ -802,10 +797,10 @@ export default function ManagementDashboard() {
             </div>
           )}
 
-          {/* Real-time Executive KPI Metric Strip - INCLUDING TOTAL STUDENTS & TOTAL TEACHERS */}
-          <section aria-label="Executive Metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {/* Real-time Executive KPI Metric Strip - Staggered Reveal */}
+          <section aria-label="Executive Metrics" className="gsap-stagger-group grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {/* KPI 1: TOTAL STUDENTS */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Total Students
@@ -829,7 +824,7 @@ export default function ManagementDashboard() {
             </div>
 
             {/* KPI 2: TOTAL TEACHERS */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Total Teachers
@@ -853,7 +848,7 @@ export default function ManagementDashboard() {
             </div>
 
             {/* KPI 3: CLASS SECTIONS */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Class Sections
@@ -877,7 +872,7 @@ export default function ManagementDashboard() {
             </div>
 
             {/* KPI 4: CURRICULUM SUBJECTS */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Curriculum Subjects
@@ -901,7 +896,7 @@ export default function ManagementDashboard() {
             </div>
 
             {/* KPI 5: COURSE ALLOCATIONS */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700/60 hover:shadow-md transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Class Subject Allocations
@@ -926,7 +921,7 @@ export default function ManagementDashboard() {
           </section>
 
           {/* INSTITUTIONAL HIERARCHY DIRECTORY & ACCOUNT LIFECYCLE MANAGEMENT */}
-          <section aria-label="Hierarchy Directory" className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+          <section aria-label="Hierarchy Directory" data-offset="34" className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
               <div>
                 <div className="flex items-center gap-2.5">
@@ -1155,7 +1150,7 @@ export default function ManagementDashboard() {
                       </Link>
                     )}
                   </div>
-                  <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="gsap-stagger-group grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                     {filteredPersonnel.slice(0, 9).map((person) => {
                     const personUserId = person.user_id || person.id;
                     const isManageable = canManagePersonnel(person);
@@ -1188,7 +1183,7 @@ export default function ManagementDashboard() {
                     return (
                       <div
                         key={personUserId || person.id}
-                        className={`rounded-2xl border p-4 shadow-xs transition-all flex flex-col justify-between ${
+                        className={`gsap-stagger-item rounded-2xl border p-4 shadow-xs transition-all flex flex-col justify-between ${
                           isActive
                             ? "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-300 dark:hover:border-emerald-700/60"
                             : "border-rose-200/80 dark:border-rose-900/40 bg-rose-50/20 dark:bg-rose-950/10 opacity-90"
@@ -1381,7 +1376,7 @@ export default function ManagementDashboard() {
           </section>
 
           {/* CENTRAL FACULTY SUBJECT ASSIGNMENT & CLASS SECTION ALLOCATION CONTROL CENTER */}
-          <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+          <section data-offset="34" className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
               <div>
                 <div className="flex items-center gap-2">
@@ -1754,7 +1749,7 @@ export default function ManagementDashboard() {
           )}
 
           {/* Notice Board */}
-          <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
+          <div className="gsap-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 p-3 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800">
@@ -1784,11 +1779,11 @@ export default function ManagementDashboard() {
                   No active circulars at this moment.
                 </p>
               ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="gsap-stagger-group grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {notices.slice(0, 3).map((notice) => (
                     <div
                       key={notice.id}
-                      className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-4 hover:bg-slate-100/60 dark:hover:bg-slate-800 transition-colors"
+                      className="gsap-stagger-item rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-4 hover:bg-slate-100/60 dark:hover:bg-slate-800 transition-colors"
                     >
                       <span className="rounded-md bg-emerald-100 dark:bg-emerald-950/80 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-800/50">
                         Notice #{notice.id}

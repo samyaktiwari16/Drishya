@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useLenisGsap } from "../../effect/useLenisGsap";
 import {
   BookOpen,
   CalendarDays,
@@ -92,7 +93,9 @@ export default function StudentDashboard() {
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  const [scrollY, setScrollY] = useState(0);
+  const pageRef = useRef(null);
+
+  useLenisGsap(pageRef, [loading, data.assignments.length, data.tests.length, data.notices.length]);
 
   // Assignment Upload Modal State
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -101,16 +104,15 @@ export default function StudentDashboard() {
   const [uploadNotes, setUploadNotes] = useState("");
   const [isUploading, setIsUploading] = useState(false);
 
-  // Scroll listener with fadeOut tracking
+  // Sticky navbar glass trigger
   useEffect(() => {
     const handleScroll = () => {
       const currentY = window.scrollY || document.documentElement.scrollTop || 0;
-      setScrollY(currentY);
       setIsScrolled(currentY > 4);
     };
-    window.addEventListener("scroll", handleScroll, { passive: true, capture: true });
+    window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll, { capture: true });
+    return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   const loadDashboard = useCallback(async () => {
@@ -270,11 +272,8 @@ export default function StudentDashboard() {
     (item) => item.status?.toUpperCase() === "GRADED" || item.marks_obtained != null
   );
 
-  // Dynamic fadeOut calculation for scroll effect
-  const heroFadeOpacity = Math.max(0.18, 1 - scrollY / 320);
-
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
+    <div ref={pageRef} className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
       {/* Reusable Universal Sidebar Component */}
       <Sidebar
         role="STUDENT"
@@ -380,17 +379,14 @@ export default function StudentDashboard() {
 
         {/* Dashboard Body */}
         <main className="flex-1 space-y-6 p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          {/* Welcome Hero Banner with FadeOut Effect on Scroll and Class Teacher Name */}
-          <div
-            style={{ opacity: heroFadeOpacity, transition: "opacity 0.15s ease-out" }}
-            className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800"
-          >
-            <div className="absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-            <div className="absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
+          {/* Welcome Hero Banner with GSAP Scroll-Triggered Fade Out & Parallax Orbs */}
+          <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800">
+            <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
+            <div data-speed="25" className="gsap-parallax absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/15 blur-3xl pointer-events-none" />
 
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
-                <div className="relative shrink-0">
+                <div data-speed="-12" className="gsap-parallax relative shrink-0">
                   <div className="size-20 sm:size-24 rounded-2xl overflow-hidden border-2 border-emerald-500/30 shadow-lg shadow-emerald-950/50 bg-emerald-900/40">
                     <img
                       src={studentIllustration}
@@ -457,12 +453,12 @@ export default function StudentDashboard() {
             </div>
           </div>
 
-          {/* Metric Strip for Student */}
-          <section aria-label="Student Metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Metric Strip for Student - Staggered Reveal */}
+          <section aria-label="Student Metrics" className="gsap-stagger-group grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {/* Metric 1: ATTENDANCE */}
             <Link
               to="/student/attendance"
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all group block cursor-pointer"
+              className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all group block cursor-pointer"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
@@ -484,7 +480,7 @@ export default function StudentDashboard() {
             </Link>
 
             {/* Metric 2: PENDING ASSIGNMENTS */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-amber-300 dark:hover:border-amber-700 transition-all group">
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-amber-300 dark:hover:border-amber-700 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Assignments Due
@@ -505,7 +501,7 @@ export default function StudentDashboard() {
             </div>
 
             {/* Metric 3: ONLINE TESTS & EXAMINATIONS */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-teal-300 dark:hover:border-teal-700 transition-all group">
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-teal-300 dark:hover:border-teal-700 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Tests & Exams
@@ -526,7 +522,7 @@ export default function StudentDashboard() {
             </div>
 
             {/* Metric 4: PUBLISHED MARKS */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all group">
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Total Evaluations
@@ -550,7 +546,7 @@ export default function StudentDashboard() {
           {/* PROFILE & ASSIGNMENTS ROW */}
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Student Profile Identity Card (5 cols) */}
-            <div id="profile-section" className="lg:col-span-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
+            <div id="profile-section" className="gsap-reveal lg:col-span-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="flex items-center gap-3">
@@ -607,7 +603,7 @@ export default function StudentDashboard() {
             </div>
 
             {/* Assignments & Upload Section (7 cols) */}
-            <div id="assignments-section" className="lg:col-span-7 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
+            <div id="assignments-section" className="gsap-reveal lg:col-span-7 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="flex items-center gap-3">
@@ -725,7 +721,7 @@ export default function StudentDashboard() {
           </div>
 
           {/* ONLINE EXAMINATIONS & ANSWER GENERATED QUESTIONS SECTION */}
-          <div id="examinations-section" className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
+          <div id="examinations-section" data-offset="34" className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="rounded-2xl bg-teal-50 dark:bg-teal-950/60 p-3 text-teal-600 dark:text-teal-400 border border-teal-100 dark:border-teal-800">
@@ -757,7 +753,7 @@ export default function StudentDashboard() {
                   <p className="mt-1 text-slate-400 dark:text-slate-500">Upcoming mock tests, quizzes, and periodic evaluations will appear here.</p>
                 </div>
               ) : (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="gsap-stagger-group grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {data.tests.slice(0, 6).map((test) => {
                     const isAttempted =
                       test.attempt_status === "SUBMITTED" ||
@@ -767,7 +763,7 @@ export default function StudentDashboard() {
                     return (
                       <div
                         key={test.id}
-                        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 hover:border-teal-400 dark:hover:border-teal-600 transition-all flex flex-col justify-between"
+                        className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 hover:border-teal-400 dark:hover:border-teal-600 transition-all flex flex-col justify-between"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
@@ -828,7 +824,7 @@ export default function StudentDashboard() {
           </div>
 
           {/* MARKS & ACADEMIC PERFORMANCE SECTION */}
-          <div id="marks-section" className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
+          <div id="marks-section" data-offset="34" className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 p-3 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800">
@@ -957,9 +953,9 @@ export default function StudentDashboard() {
           </div>
 
           {/* TIMETABLE & NOTICES ROW */}
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="gsap-stagger-group grid gap-6 lg:grid-cols-12">
             {/* Timetable Preview (6 cols) */}
-            <div className="lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
+            <div className="gsap-stagger-item lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="flex items-center gap-3">
@@ -1028,7 +1024,7 @@ export default function StudentDashboard() {
             </div>
 
             {/* Campus Circulars Preview (6 cols) */}
-            <div className="lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
+            <div className="gsap-stagger-item lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="flex items-center gap-3">

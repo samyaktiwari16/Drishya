@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { useLenisGsap } from "../../effect/useLenisGsap";
 import {
   GraduationCap,
   BookOpen,
@@ -110,7 +111,15 @@ export default function TeacherDashboard() {
   const [errors, setErrors] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  const [scrollY, setScrollY] = useState(0);
+  const pageRef = useRef(null);
+
+  useLenisGsap(pageRef, [
+    loading,
+    data.classSections.length,
+    data.subjects.length,
+    data.assignments.length,
+    data.notices.length,
+  ]);
 
   // Student Results & Evaluation State
   const [studentSearch, setStudentSearch] = useState("");
@@ -148,15 +157,12 @@ export default function TeacherDashboard() {
   useEffect(() => {
     const handleScroll = () => {
       const currentY = window.scrollY || document.documentElement.scrollTop || 0;
-      setScrollY(currentY);
       setIsScrolled(currentY > 4);
     };
-    window.addEventListener("scroll", handleScroll, { passive: true, capture: true });
+    window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll, { capture: true });
+    return () => window.removeEventListener("scroll", handleScroll);
   }, []);
-
-  const heroFadeOpacity = Math.max(0.18, 1 - scrollY / 320);
 
   const filteredMarks = useMemo(() => {
     let list = data.marks;
@@ -350,7 +356,7 @@ export default function TeacherDashboard() {
   const marksCount = data.marks.length;
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
+    <div ref={pageRef} className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
       {/* Reusable Universal Sidebar Component */}
       <Sidebar
         role={isPrincipal ? "PRINCIPAL" : "TEACHER"}
@@ -452,21 +458,15 @@ export default function TeacherDashboard() {
 
         {/* Dashboard Body */}
         <main className="flex-1 space-y-6 p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          {/* Teacher Hero Welcome Banner with Class Teacher Status */}
-          <motion.div
-            style={{ opacity: heroFadeOpacity, transition: "opacity 0.15s ease-out" }}
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35 }}
-            className="relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800"
-          >
-            <div className="absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-            <div className="absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
+          {/* Teacher Hero Welcome Banner with GSAP Scroll-Triggered Fade Out & Parallax */}
+          <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800">
+            <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
+            <div data-speed="24" className="gsap-parallax absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/15 blur-3xl pointer-events-none" />
 
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
                 {/* Small Illustration Image */}
-                <div className="relative shrink-0">
+                <div data-speed="-12" className="gsap-parallax relative shrink-0">
                   <div className="size-20 sm:size-24 rounded-2xl overflow-hidden border-2 border-emerald-400/30 shadow-lg shadow-emerald-950/50 bg-emerald-900/40">
                     <img
                       src={teacherIllustration}
@@ -532,14 +532,12 @@ export default function TeacherDashboard() {
                 </Link>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* DEDICATED CLASS TEACHER & SECTION BANNER */}
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.1 }}
-            className={`rounded-2xl border p-5 shadow-xs transition-all ${
+          <div
+            data-offset="28"
+            className={`gsap-parallax-reveal rounded-2xl border p-5 shadow-xs transition-all ${
               isClassTeacher
                 ? "border-amber-200/80 bg-linear-to-r from-amber-50/80 via-amber-50/40 to-white dark:border-amber-900/40 dark:from-amber-950/20 dark:via-slate-900 dark:to-slate-900"
                 : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
@@ -605,16 +603,14 @@ export default function TeacherDashboard() {
                 </Link>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* PRINCIPAL MASTER OVERSIGHT: ALL CLASS SECTIONS & CLASS TEACHERS */}
           {isPrincipal && (
-            <motion.section
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.15 }}
+            <section
+              data-offset="36"
               aria-label="Principal Campus Oversight"
-              className="rounded-3xl border border-emerald-200/80 bg-linear-to-b from-emerald-50/40 via-white to-white dark:border-emerald-900/40 dark:from-emerald-950/20 dark:via-slate-900 dark:to-slate-900 p-6 shadow-sm"
+              className="gsap-parallax-reveal rounded-3xl border border-emerald-200/80 bg-linear-to-b from-emerald-50/40 via-white to-white dark:border-emerald-900/40 dark:from-emerald-950/20 dark:via-slate-900 dark:to-slate-900 p-6 shadow-sm"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-emerald-100 dark:border-emerald-950/60 gap-3">
                 <div className="flex items-center gap-3">
@@ -670,12 +666,11 @@ export default function TeacherDashboard() {
                     <p className="mt-1 text-slate-400">Class sections and assigned teachers will appear here.</p>
                   </div>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="gsap-stagger-group grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {data.classSections.map((cs) => (
-                      <motion.div
+                      <div
                         key={cs.id}
-                        whileHover={{ y: -2, transition: { duration: 0.15 } }}
-                        className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all flex flex-col justify-between"
+                        className="gsap-stagger-item rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs hover:border-emerald-300 dark:hover:border-emerald-700 hover:-translate-y-0.5 transition-all flex flex-col justify-between"
                       >
                         <div>
                           <div className="flex items-center justify-between">
@@ -715,21 +710,18 @@ export default function TeacherDashboard() {
                             <ChevronRight size={12} />
                           </Link>
                         </div>
-                      </motion.div>
+                      </div>
                     ))}
                   </div>
                 )}
               </div>
-            </motion.section>
+            </section>
           )}
 
-          {/* KPI METRIC STRIP */}
-          <section aria-label="Faculty Metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+          {/* KPI METRIC STRIP - STAGGERED REVEAL */}
+          <section aria-label="Faculty Metrics" className="gsap-stagger-group grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
             {/* KPI 1: TOTAL STUDENTS */}
-            <motion.div
-              whileHover={{ y: -3, transition: { duration: 0.2 } }}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs transition-all group"
-            >
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:-translate-y-0.5 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Total Students
@@ -747,13 +739,10 @@ export default function TeacherDashboard() {
                   Directory <ChevronRight size={12} />
                 </Link>
               </div>
-            </motion.div>
+            </div>
 
             {/* KPI 2: TOTAL TEACHERS */}
-            <motion.div
-              whileHover={{ y: -3, transition: { duration: 0.2 } }}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs transition-all group"
-            >
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:-translate-y-0.5 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Total Teachers
@@ -771,13 +760,10 @@ export default function TeacherDashboard() {
                   Directory <ChevronRight size={12} />
                 </Link>
               </div>
-            </motion.div>
+            </div>
 
             {/* KPI 3: MY CLASS STUDENTS */}
-            <motion.div
-              whileHover={{ y: -3, transition: { duration: 0.2 } }}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs transition-all group"
-            >
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:-translate-y-0.5 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   My Class Section
@@ -797,13 +783,10 @@ export default function TeacherDashboard() {
                   {isClassTeacher ? "Section Roster" : "Specialist"}
                 </span>
               </div>
-            </motion.div>
+            </div>
 
             {/* KPI 4: MY SUBJECTS */}
-            <motion.div
-              whileHover={{ y: -3, transition: { duration: 0.2 } }}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs transition-all group"
-            >
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:-translate-y-0.5 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   My Subjects
@@ -821,13 +804,10 @@ export default function TeacherDashboard() {
                   View <ChevronRight size={12} />
                 </a>
               </div>
-            </motion.div>
+            </div>
 
             {/* KPI 5: TIMETABLE PERIODS */}
-            <motion.div
-              whileHover={{ y: -3, transition: { duration: 0.2 } }}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs transition-all group"
-            >
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:-translate-y-0.5 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Timetable Slots
@@ -845,13 +825,10 @@ export default function TeacherDashboard() {
                   Slots <ChevronRight size={12} />
                 </Link>
               </div>
-            </motion.div>
+            </div>
 
             {/* KPI 6: ASSIGNMENTS & MARKS */}
-            <motion.div
-              whileHover={{ y: -3, transition: { duration: 0.2 } }}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs transition-all group"
-            >
+            <div className="gsap-stagger-item rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs hover:-translate-y-0.5 transition-all group">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Assignments
@@ -869,18 +846,15 @@ export default function TeacherDashboard() {
                   Tasks <ChevronRight size={12} />
                 </Link>
               </div>
-            </motion.div>
+            </div>
           </section>
 
           {/* SUBJECTS & FACULTY PROFILE ROW */}
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="gsap-stagger-group grid gap-6 lg:grid-cols-12">
             {/* My Assigned Subjects Card (7 cols) */}
-            <motion.div
+            <div
               id="subjects-section"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.2 }}
-              className="lg:col-span-7 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between"
+              className="gsap-stagger-item lg:col-span-7 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -943,15 +917,10 @@ export default function TeacherDashboard() {
                   View Scheduled Periods <ChevronRight size={14} />
                 </Link>
               </div>
-            </motion.div>
+            </div>
 
             {/* Profile Credentials Card (5 cols) */}
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.25 }}
-              className="lg:col-span-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between"
-            >
+            <div className="gsap-stagger-item lg:col-span-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="flex items-center gap-3">
@@ -1001,16 +970,14 @@ export default function TeacherDashboard() {
                 <span>Account Status: <strong className="text-emerald-700 dark:text-emerald-400">Verified Faculty</strong></span>
                 <span className="text-slate-400">Drishya SMS</span>
               </div>
-            </motion.div>
+            </div>
           </div>
 
           {/* OPTION: CHECK STUDENT ACADEMIC RESULTS AND EVALUATION */}
-          <motion.div
+          <div
             id="student-results-section"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.25 }}
-            className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-linear-to-r from-emerald-50/60 via-white to-teal-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900/90 p-6 sm:p-8 shadow-xs"
+            data-offset="34"
+            className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-linear-to-r from-emerald-50/60 via-white to-teal-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900/90 p-6 sm:p-8 shadow-xs"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start gap-4">
@@ -1057,17 +1024,14 @@ export default function TeacherDashboard() {
                 </Link>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* ASSIGNMENTS & NOTICES ROW */}
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="gsap-stagger-group grid gap-6 lg:grid-cols-12">
             {/* Assignments Hub (6 cols) */}
-            <motion.div
+            <div
               id="assignments-section"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.3 }}
-              className="lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between"
+              className="gsap-stagger-item lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -1127,15 +1091,10 @@ export default function TeacherDashboard() {
                 </Link>
                 <span className="font-semibold text-teal-700 dark:text-teal-400">Curriculum Synced</span>
               </div>
-            </motion.div>
+            </div>
 
             {/* Faculty Announcements & Notices (6 cols) */}
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.35 }}
-              className="lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between"
-            >
+            <div className="gsap-stagger-item lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="flex items-center gap-3">
@@ -1190,7 +1149,7 @@ export default function TeacherDashboard() {
                 <span>Official Bulletin</span>
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Institutional Verified</span>
               </div>
-            </motion.div>
+            </div>
           </div>
         </main>
         <DashboardFooter role="TEACHER" />

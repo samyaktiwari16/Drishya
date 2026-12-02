@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { useLenisGsap, ScrollTrigger } from "../../effect/useLenisGsap";
 import {
   GraduationCap,
   Users,
@@ -37,6 +38,7 @@ export default function AllStudentsPage() {
   const [selectedStatusFilter, setSelectedStatusFilter] = useState("");
   const [expandedSections, setExpandedSections] = useState({});
   const [togglingId, setTogglingId] = useState(null);
+  const pageRef = useRef(null);
 
   const userRole = (
     localStorage.getItem("role") ||
@@ -98,6 +100,7 @@ export default function AllStudentsPage() {
       ...prev,
       [sectionId]: !prev[sectionId],
     }));
+    setTimeout(() => ScrollTrigger.refresh(), 320);
   };
 
   const expandAll = () => {
@@ -107,10 +110,12 @@ export default function AllStudentsPage() {
     });
     updated["unassigned"] = true;
     setExpandedSections(updated);
+    setTimeout(() => ScrollTrigger.refresh(), 320);
   };
 
   const collapseAll = () => {
     setExpandedSections({});
+    setTimeout(() => ScrollTrigger.refresh(), 320);
   };
 
   // Toggle user active status
@@ -241,8 +246,16 @@ export default function AllStudentsPage() {
 
   const totalStudents = students.length;
 
+  useLenisGsap(pageRef, [
+    loading,
+    groupedByClass.groups.length,
+    selectedClassFilter,
+    selectedStatusFilter,
+    search,
+  ]);
+
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
+    <div ref={pageRef} className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
       <Sidebar
         role={userRole}
         isOpen={sidebarOpen}
@@ -301,13 +314,10 @@ export default function AllStudentsPage() {
             </div>
           </div>
 
-          {/* Hero Banner */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35 }}
-            className="relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-slate-800"
-          >
+          {/* Hero Banner with GSAP Scroll-Triggered Fade Out & Parallax Orbs */}
+          <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-slate-800">
+            <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-64 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
+            <div data-speed="25" className="gsap-parallax absolute left-1/3 bottom-0 -mb-10 size-52 rounded-full bg-indigo-500/15 blur-3xl pointer-events-none" />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="space-y-2 max-w-2xl">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-semibold text-emerald-300 border border-emerald-400/20">
@@ -339,10 +349,10 @@ export default function AllStudentsPage() {
                 </button>
               </div>
             </div>
-          </motion.div>
+          </div>
 
-          {/* Filters & Search Toolbar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          {/* Filters & Search Toolbar with Parallax Reveal */}
+          <div data-offset="24" className="gsap-parallax-reveal flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             {/* Search Input */}
             <div className="relative flex-1">
               <Search
@@ -401,12 +411,9 @@ export default function AllStudentsPage() {
                 const displayedStudents = studentList.slice(0, 3);
 
                 return (
-                  <motion.div
+                  <div
                     key={sectionId}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25 }}
-                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                    className="gsap-batch-item overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
                   >
                     {/* Accordion Header (Clickable) */}
                     <button
@@ -498,7 +505,7 @@ export default function AllStudentsPage() {
                                     {!isTeacher && <th className="py-3 px-4 text-right">Actions</th>}
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
+                                <tbody className="gsap-stagger-group divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
                                   {displayedStudents.map((stu) => {
                                     const sName =
                                       stu.full_name ||
@@ -514,7 +521,7 @@ export default function AllStudentsPage() {
                                     return (
                                       <tr
                                         key={stu.id}
-                                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                                        className="gsap-stagger-item hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                                       >
                                         <td className="py-3.5 px-4">
                                           <div className="flex items-center gap-3">
@@ -627,7 +634,7 @@ export default function AllStudentsPage() {
                         </motion.div>
                       )}
                     </AnimatePresence>
-                  </motion.div>
+                  </div>
                 );
               })}
 

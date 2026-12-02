@@ -404,3 +404,32 @@ html.dark .zoom-hover:hover {
 .fade-up {
   animation: fadeUp 1.5s ease-out forwards;
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   LENIS SMOOTH SCROLL & GSAP SCROLLTRIGGER SUPPORT
+───────────────────────────────────────────────────────────────────────────── */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+.gsap-fade-out,
+.gsap-parallax,
+.gsap-parallax-reveal,
+.gsap-stagger-item,
+.gsap-batch-item,
+.gsap-reveal {
+  will-change: transform, opacity;
+}
