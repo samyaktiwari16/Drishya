@@ -1,0 +1,410 @@
+from datetime import timedelta
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from Management.models import ClassSection, Subject
+from .models import VideoRoom, RoomParticipant, RoomSignal, RoomChatMessage
+from .serializers import (
+    VideoRoomSerializer,
+    RoomParticipantSerializer,
+    RoomSignalSerializer,
+    RoomChatMessageSerializer,
+)
+
+
+def _user_can_join_room(user, room):
+    """
+    Role authorization rules:
+    - CLASS: Host teacher + authenticated Students (plus Teachers & Principal observers).
+    - MEETING: Conducted by Principal for Principal, Management, and Teachers ONLY.
+    """
+    role = (user.role or "").upper()
+    if room.room_type == VideoRoom.TYPE_CLASS:
+        return role in ("TEACHER", "STUDENT", "PRINCIPAL")
+    if room.room_type == VideoRoom.TYPE_MEETING:
+        return role in ("PRINCIPAL", "MANAGEMENT", "TEACHER")
+    return False
+
+
+def _latest_signal_id(room):
+    return room.signals.order_by("-id").values_list("id", flat=True).first() or 0
+
+
+def _clear_user_signals(room, user):
+    """Delete stale signaling records involving `user` so rejoins negotiate fresh ICE/SDP."""
+    room.signals.filter(Q(sender=user) | Q(recipient=user)).delete()
+
+
+class MeetingOptionsView(APIView):
+    """Returns class sections & subjects options for creating online classes."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        classes = ClassSection.objects.all().order_by("standard", "section")
+        subjects = Subject.objects.all().order_by("name")
+        return Response({
+            "class_sections": [
+                {"id": c.id, "label": f"{c.standard} - {c.section}"}
+                for c in classes
+            ],
+            "subjects": [
+                {"id": s.id, "name": s.name, "code": getattr(s, "code", "")}
+                for s in subjects
+            ],
+        })
+
+
+class VideoRoomListCreateView(APIView):
+    """
+    GET  /meetings/rooms/  -> Lists rooms relevant to the authenticated user's role.
+    POST /meetings/rooms/  -> Teacher creates CLASS; Principal creates MEETING.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        role = (user.role or "").upper()
+
+        rooms = VideoRoom.objects.select_related(
+            "host", "class_section", "subject"
+        ).prefetch_related("participants")
+
+        if role == "STUDENT":
+            student = getattr(user, "student_profile", None)
+            if student and student.class_section_id:
+                rooms = rooms.filter(
+                    room_type=VideoRoom.TYPE_CLASS
+                ).filter(
+                    Q(class_section=student.class_section) | Q(class_section__isnull=True)
+                )
+            else:
+                rooms = rooms.filter(room_type=VideoRoom.TYPE_CLASS, class_section__isnull=True)
+        elif role == "TEACHER":
+            rooms = rooms.filter(
+                Q(room_type=VideoRoom.TYPE_CLASS, host=user) | Q(room_type=VideoRoom.TYPE_MEETING)
+            )
+        elif role == "MANAGEMENT":
+            rooms = rooms.filter(room_type=VideoRoom.TYPE_MEETING)
+        elif role == "PRINCIPAL":
+            rooms = rooms.filter(
+                Q(room_type=VideoRoom.TYPE_MEETING) | Q(room_type=VideoRoom.TYPE_CLASS, status=VideoRoom.STATUS_LIVE)
+            )
+        else:
+            rooms = VideoRoom.objects.none()
+
+        room_type_filter = request.query_params.get("room_type", "").upper()
+        if room_type_filter in (VideoRoom.TYPE_CLASS, VideoRoom.TYPE_MEETING):
+            rooms = rooms.filter(room_type=room_type_filter)
+
+        status_filter = request.query_params.get("status", "").upper()
+        if status_filter in (VideoRoom.STATUS_SCHEDULED, VideoRoom.STATUS_LIVE, VideoRoom.STATUS_ENDED):
+            rooms = rooms.filter(status=status_filter)
+
+        serializer = VideoRoomSerializer(rooms[:50], many=True)
+        return Response(serializer.data)
+
+    def post(self, request):
+        user = request.user
+        role = (user.role or "").upper()
+
+        requested_type = (request.data.get("room_type") or "").upper()
+        if not requested_type:
+            requested_type = VideoRoom.TYPE_CLASS if role == "TEACHER" else VideoRoom.TYPE_MEETING
+
+        if requested_type == VideoRoom.TYPE_CLASS and role != "TEACHER":
+            return Response(
+                {"detail": "Only teachers can create and conduct online classes."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if requested_type == VideoRoom.TYPE_MEETING and role != "PRINCIPAL":
+            return Response(
+                {"detail": "Only the Principal can create and conduct leadership/faculty meetings."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        title = (request.data.get("title") or "").strip()
+        if not title:
+            return Response({"title": ["Title is required."]}, status=status.HTTP_400_BAD_REQUEST)
+
+        initial_status = (request.data.get("status") or VideoRoom.STATUS_LIVE).upper()
+        if initial_status not in (VideoRoom.STATUS_LIVE, VideoRoom.STATUS_SCHEDULED):
+            initial_status = VideoRoom.STATUS_LIVE
+
+        class_section = None
+        subject = None
+        if requested_type == VideoRoom.TYPE_CLASS:
+            cs_id = request.data.get("class_section")
+            sub_id = request.data.get("subject")
+            if cs_id:
+                class_section = get_object_or_404(ClassSection, pk=cs_id)
+            if sub_id:
+                subject = get_object_or_404(Subject, pk=sub_id)
+
+        room = VideoRoom.objects.create(
+            title=title,
+            description=(request.data.get("description") or "").strip(),
+            room_type=requested_type,
+            host=user,
+            class_section=class_section,
+            subject=subject,
+            status=initial_status,
+            scheduled_for=request.data.get("scheduled_for") or None,
+            started_at=timezone.now() if initial_status == VideoRoom.STATUS_LIVE else None,
+        )
+
+        # Host joins as initial participant when starting live
+        RoomParticipant.objects.update_or_create(
+            room=room,
+            user=user,
+            defaults={"is_active": initial_status == VideoRoom.STATUS_LIVE},
+        )
+
+        return Response(VideoRoomSerializer(room).data, status=status.HTTP_201_CREATED)
+
+
+class JoinRoomByCodeView(APIView):
+    """
+    POST /meetings/rooms/join/
+    Body: { "room_code": "CLS-ABC-123" }
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        raw_code = (request.data.get("room_code") or "").strip().upper()
+        if not raw_code:
+            return Response({"detail": "Please enter a meeting or class code."}, status=status.HTTP_400_BAD_REQUEST)
+
+        room = VideoRoom.objects.select_related("host", "class_section", "subject").filter(room_code=raw_code).first()
+        if not room:
+            return Response(
+                {"detail": f"No active class or meeting found for code '{raw_code}'."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if room.status == VideoRoom.STATUS_ENDED:
+            return Response(
+                {"detail": "This class or meeting has already ended."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not _user_can_join_room(request.user, room):
+            if room.room_type == VideoRoom.TYPE_MEETING:
+                return Response(
+                    {"detail": "Only Principal, Management, and Teachers are permitted in Leadership Meetings."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            return Response(
+                {"detail": "You do not have permission to join this room."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        # If host joins a scheduled room, mark it LIVE automatically
+        if room.status == VideoRoom.STATUS_SCHEDULED and room.host_id == request.user.id:
+            room.status = VideoRoom.STATUS_LIVE
+            room.started_at = room.started_at or timezone.now()
+            room.save(update_fields=["status", "started_at"])
+
+        # Clear stale signals involving this user before returning active state
+        _clear_user_signals(room, request.user)
+
+        RoomParticipant.objects.update_or_create(
+            room=room,
+            user=request.user,
+            defaults={"is_active": True},
+        )
+
+        participants = room.participants.filter(is_active=True).select_related("user")
+        return Response({
+            "room": VideoRoomSerializer(room).data,
+            "participants": RoomParticipantSerializer(participants, many=True).data,
+            "current_user_id": request.user.id,
+            "latest_signal_id": _latest_signal_id(room),
+        })
+
+
+class RoomDetailView(APIView):
+    """GET /meetings/rooms/<room_code>/ -> Fetch room details & check join access."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, room_code):
+        code = room_code.strip().upper()
+        room = get_object_or_404(VideoRoom.objects.select_related("host", "class_section", "subject"), room_code=code)
+
+        if not _user_can_join_room(request.user, room):
+            return Response({"detail": "You are not authorized for this meeting/class."}, status=status.HTTP_403_FORBIDDEN)
+
+        participants = room.participants.filter(is_active=True).select_related("user")
+        messages = room.messages.select_related("sender").all()[:100]
+        return Response({
+            "room": VideoRoomSerializer(room).data,
+            "participants": RoomParticipantSerializer(participants, many=True).data,
+            "messages": RoomChatMessageSerializer(messages, many=True).data,
+            "current_user_id": request.user.id,
+            "latest_signal_id": _latest_signal_id(room),
+        })
+
+
+class RoomSyncView(APIView):
+    """
+    POST /meetings/rooms/<room_code>/sync/
+    Combined heartbeat, participant media flags update, WebRTC signaling relay, and chat fetch.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, room_code):
+        code = room_code.strip().upper()
+        room = get_object_or_404(VideoRoom, room_code=code)
+
+        if not _user_can_join_room(request.user, room):
+            return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
+
+        if room.status == VideoRoom.STATUS_ENDED:
+            return Response({
+                "room": VideoRoomSerializer(room).data,
+                "participants": [],
+                "signals": [],
+                "messages": [],
+                "ended": True,
+            })
+
+        if room.status == VideoRoom.STATUS_SCHEDULED and room.host_id == request.user.id:
+            room.status = VideoRoom.STATUS_LIVE
+            room.started_at = room.started_at or timezone.now()
+            room.save(update_fields=["status", "started_at"])
+
+        # Update own participant heartbeat & media state
+        participant, _ = RoomParticipant.objects.get_or_create(room=room, user=request.user)
+        participant.is_active = True
+        if "is_muted" in request.data:
+            participant.is_muted = bool(request.data.get("is_muted"))
+        if "is_camera_off" in request.data:
+            participant.is_camera_off = bool(request.data.get("is_camera_off"))
+        if "is_hand_raised" in request.data:
+            participant.is_hand_raised = bool(request.data.get("is_hand_raised"))
+        if "is_screen_sharing" in request.data:
+            participant.is_screen_sharing = bool(request.data.get("is_screen_sharing"))
+        participant.save()
+
+        # Expire stale participants who haven't synced in 25 seconds
+        stale_cutoff = timezone.now() - timedelta(seconds=25)
+        room.participants.filter(is_active=True, last_seen__lt=stale_cutoff).exclude(user=request.user).update(is_active=False)
+
+        # Relay any outgoing WebRTC signals to active room participants
+        active_user_ids = set(
+            room.participants.filter(is_active=True).values_list("user_id", flat=True)
+        )
+        outgoing = request.data.get("outgoing_signals") or []
+        for sig in outgoing:
+            if not isinstance(sig, dict):
+                continue
+            try:
+                recipient_id = int(sig.get("recipient_id"))
+            except (TypeError, ValueError):
+                continue
+            sig_type = sig.get("signal_type")
+            payload = sig.get("payload")
+            if (
+                recipient_id in active_user_ids
+                and recipient_id != request.user.id
+                and sig_type in ("offer", "answer", "ice")
+                and payload is not None
+            ):
+                RoomSignal.objects.create(
+                    room=room,
+                    sender=request.user,
+                    recipient_id=recipient_id,
+                    signal_type=sig_type,
+                    payload=payload,
+                )
+
+        # Fetch new incoming signals for request.user
+        try:
+            since_signal_id = int(request.data.get("since_signal_id") or 0)
+        except (TypeError, ValueError):
+            since_signal_id = 0
+        incoming_signals = room.signals.filter(
+            recipient=request.user,
+            id__gt=since_signal_id,
+        ).order_by("id")
+
+        # Fetch new chat messages
+        try:
+            since_msg_id = int(request.data.get("since_msg_id") or 0)
+        except (TypeError, ValueError):
+            since_msg_id = 0
+        new_messages = room.messages.filter(id__gt=since_msg_id).select_related("sender").order_by("id")
+
+        participants = room.participants.filter(is_active=True).select_related("user")
+
+        return Response({
+            "room": VideoRoomSerializer(room).data,
+            "participants": RoomParticipantSerializer(participants, many=True).data,
+            "signals": RoomSignalSerializer(incoming_signals, many=True).data,
+            "messages": RoomChatMessageSerializer(new_messages, many=True).data,
+            "ended": False,
+        })
+
+
+class RoomChatView(APIView):
+    """POST /meetings/rooms/<room_code>/chat/"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, room_code):
+        code = room_code.strip().upper()
+        room = get_object_or_404(VideoRoom, room_code=code)
+
+        if not _user_can_join_room(request.user, room):
+            return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
+
+        if room.status == VideoRoom.STATUS_ENDED:
+            return Response({"detail": "This session has ended."}, status=status.HTTP_400_BAD_REQUEST)
+
+        content = (request.data.get("content") or "").strip()
+        if not content:
+            return Response({"content": ["Message cannot be empty."]}, status=status.HTTP_400_BAD_REQUEST)
+
+        msg = RoomChatMessage.objects.create(room=room, sender=request.user, content=content)
+        return Response(RoomChatMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+
+
+class LeaveRoomView(APIView):
+    """POST /meetings/rooms/<room_code>/leave/"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, room_code):
+        code = room_code.strip().upper()
+        room = get_object_or_404(VideoRoom, room_code=code)
+        RoomParticipant.objects.filter(room=room, user=request.user).update(
+            is_active=False,
+            is_screen_sharing=False,
+            is_hand_raised=False,
+        )
+        _clear_user_signals(room, request.user)
+        return Response({"status": "left"})
+
+
+class EndRoomView(APIView):
+    """POST /meetings/rooms/<room_code>/end/ -> Only host can end session for everyone."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, room_code):
+        code = room_code.strip().upper()
+        room = get_object_or_404(VideoRoom, room_code=code)
+
+        if room.host_id != request.user.id:
+            return Response(
+                {"detail": "Only the host who started this session can end it for all participants."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        room.status = VideoRoom.STATUS_ENDED
+        room.ended_at = timezone.now()
+        room.save(update_fields=["status", "ended_at"])
+        room.participants.update(is_active=False, is_screen_sharing=False)
+        return Response({"status": "ended", "room": VideoRoomSerializer(room).data})

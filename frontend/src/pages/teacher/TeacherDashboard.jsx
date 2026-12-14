@@ -40,6 +40,7 @@ import {
   Check,
   Percent,
   FileText,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "../../components/Modal";
@@ -51,6 +52,7 @@ import teacherIllustration from "../../assets/teacher_illustration.jpg";
 import Sidebar from "../../components/Sidebar";
 import ThemeToggle from "../../components/ThemeToggle";
 import DashboardFooter from "../../components/DashboardFooter";
+import ThreeLoginCanvas from "../../components/ThreeLoginCanvas";
 
 const ENDPOINTS = {
   profile: "/teacher/myprofile/",
@@ -453,6 +455,15 @@ export default function TeacherDashboard() {
               />
               <span className="hidden sm:inline">Refresh</span>
             </button>
+
+            <Link
+              to="/logout"
+              title="Logout"
+              className="flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors"
+            >
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Logout</span>
+            </Link>
           </div>
         </header>
 
@@ -462,7 +473,7 @@ export default function TeacherDashboard() {
           <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800">
             <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
             <div data-speed="24" className="gsap-parallax absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/15 blur-3xl pointer-events-none" />
-
+            <ThreeLoginCanvas intensity={0.6} />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
                 {/* Small Illustration Image */}
@@ -509,6 +520,13 @@ export default function TeacherDashboard() {
               </div>
 
               <div className="flex flex-wrap sm:flex-nowrap gap-3 shrink-0">
+                <Link
+                  to="/teacher/live-classes"
+                  className="flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-sky-600/30 hover:bg-sky-500 transition-all hover:scale-[1.02]"
+                >
+                  <Video size={16} />
+                  Live Classes
+                </Link>
                 <Link
                   to="/teacher/examinations"
                   className="flex items-center gap-2 rounded-xl bg-linear-to-r from-emerald-600 to-teal-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-emerald-600/30 hover:from-emerald-500 hover:to-teal-500 transition-all hover:scale-[1.02]"

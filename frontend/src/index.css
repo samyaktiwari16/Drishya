@@ -2,6 +2,28 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+
+:root {
+  /* Drishya theme */
+  --sd-bg: #050816;
+  --sd-primary: #5B8CFF;
+  --sd-accent: #8B5CF6;
+  --sd-success: #34D399;
+
+  /* Text */
+  --sd-text: #EAF0FF;
+  --sd-muted: #94A3B8;
+
+  /* Glass surfaces */
+  --sd-card-bg: rgba(15, 23, 42, 0.55);
+  --sd-card-border: rgba(91, 140, 255, 0.18);
+
+  /* Effects */
+  --sd-blue-glow: rgba(91, 140, 255, 0.25);
+  --sd-purple-glow: rgba(139, 92, 246, 0.20);
+}
+
+
 html {
   color-scheme: light;
 }
@@ -202,7 +224,8 @@ html.dark .navbar-glass.is-scrolled {
   background-position: right 0.85rem center !important;
   background-size: 1.15em !important;
   padding-right: 2.5rem !important;
-  transition: all 0.15s ease-in-out;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
 }
 
 html.dark .custom-select {
@@ -382,11 +405,82 @@ html.dark .zoom-hover:hover {
   .animate-zoom-out,
   .animate-scroll-reveal,
   .reveal-on-scroll,
+  .dropdown-slow-reveal,
+  .dropdown-slow-reveal-up,
+  .dropdown-item-reveal,
   .zoom-hover {
     animation: none !important;
     transform: none !important;
+    clip-path: none !important;
     opacity: 1 !important;
   }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   SLOW REVEAL ANIMATED DROPDOWNS (GLOBAL)
+───────────────────────────────────────────────────────────────────────────── */
+@keyframes dropdownSlowReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scaleY(0.88);
+    clip-path: inset(0 0 100% 0 round 1rem);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(1px) scaleY(1.01);
+    clip-path: inset(0 0 0% 0 round 1rem);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+    clip-path: inset(0 0 0% 0 round 1rem);
+  }
+}
+
+@keyframes dropdownSlowRevealUp {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scaleY(0.88);
+    clip-path: inset(100% 0 0 0 round 1rem);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-1px) scaleY(1.01);
+    clip-path: inset(0% 0 0 0 round 1rem);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+    clip-path: inset(0% 0 0 0 round 1rem);
+  }
+}
+
+@keyframes dropdownItemReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dropdown-slow-reveal {
+  transform-origin: top center;
+  animation: dropdownSlowReveal 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity, clip-path;
+}
+
+.dropdown-slow-reveal-up {
+  transform-origin: bottom center;
+  animation: dropdownSlowRevealUp 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity, clip-path;
+}
+
+.dropdown-item-reveal {
+  animation: dropdownItemReveal 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--dropdown-item-delay, 0ms);
 }
 
 
@@ -432,4 +526,277 @@ html.lenis body {
 .gsap-batch-item,
 .gsap-reveal {
   will-change: transform, opacity;
+}
+
+
+/* Student dashboard — light, low-opacity glass layer over the 3D background. */
+
+.sd-shell {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  color: #e8eeff;
+  background: #05060f;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sd-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    1100px 700px at 50% 40%,
+    rgba(4, 6, 16, 0) 0%,
+    rgba(4, 6, 16, 0.55) 100%
+  );
+}
+
+.sd-main {
+  position: relative;
+  z-index: 2;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px clamp(18px, 4vw, 56px) 72px;
+  opacity: 0.82; /* whole content layer kept light */
+}
+
+/* ---------------- header ---------------- */
+.sd-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sd-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(200, 216, 255, 0.55);
+}
+
+.sd-title {
+  margin: 6px 0 0;
+  font-size: clamp(24px, 3.4vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: rgba(232, 238, 255, 0.9);
+}
+
+.sd-sub {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: rgba(200, 216, 255, 0.5);
+}
+
+.sd-header-right {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.sd-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 170, 255, 0.16);
+  background: rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(10px);
+  font-size: 13px;
+  color: rgba(220, 232, 255, 0.7);
+}
+
+.sd-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 12px #34d399;
+}
+
+.sd-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(140, 170, 255, 0.22);
+  background: linear-gradient(140deg, rgba(91, 140, 255, 0.25), rgba(168, 85, 247, 0.18));
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(235, 242, 255, 0.85);
+}
+
+/* ---------------- cards ---------------- */
+.sd-card {
+  padding: 22px;
+  border-radius: 18px;
+  border: 1px solid rgba(140, 170, 255, 0.13);
+  background: rgba(255, 255, 255, 0.025);
+  backdrop-filter: blur(14px);
+}
+
+.sd-card--accent {
+  background: linear-gradient(150deg, rgba(91, 140, 255, 0.09), rgba(168, 85, 247, 0.06));
+}
+
+.sd-stats {
+  margin-top: 34px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+}
+
+.sd-stat {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(12px);
+}
+
+.sd-label {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(190, 208, 255, 0.45);
+}
+
+.sd-value {
+  margin: 10px 0 0;
+  font-size: 26px;
+  font-weight: 500;
+  color: rgba(232, 238, 255, 0.86);
+}
+
+.sd-unit {
+  font-size: 12px;
+  margin-left: 6px;
+  color: rgba(190, 208, 255, 0.4);
+}
+
+/* ---------------- layout grid ---------------- */
+.sd-grid {
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.sd-side {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.sd-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 18px;
+}
+
+.sd-h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(232, 238, 255, 0.8);
+}
+
+.sd-meta {
+  font-size: 12px;
+  color: rgba(190, 208, 255, 0.42);
+}
+
+/* ---------------- courses ---------------- */
+.sd-course {
+  margin-bottom: 18px;
+}
+
+.sd-course-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.sd-course-name {
+  color: rgba(226, 235, 255, 0.78);
+}
+
+.sd-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(140, 170, 255, 0.1);
+  overflow: hidden;
+}
+
+.sd-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.sd-course-next {
+  margin: 7px 0 0;
+  font-size: 11.5px;
+  color: rgba(190, 208, 255, 0.35);
+}
+
+/* ---------------- timeline ---------------- */
+.sd-slot {
+  display: flex;
+  gap: 12px;
+  margin-top: 14px;
+  align-items: flex-start;
+}
+
+.sd-time {
+  font-size: 11.5px;
+  color: rgba(140, 170, 255, 0.6);
+  min-width: 40px;
+  padding-top: 2px;
+}
+
+.sd-slot-body {
+  border-left: 1px solid rgba(140, 170, 255, 0.18);
+  padding-left: 12px;
+}
+
+.sd-slot-name {
+  display: block;
+  font-size: 13px;
+  color: rgba(226, 235, 255, 0.75);
+}
+
+.sd-slot-place {
+  display: block;
+  font-size: 11.5px;
+  color: rgba(190, 208, 255, 0.35);
+}
+
+.sd-goal {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgba(200, 216, 255, 0.48);
+}
+
+/* ---------------- responsive ---------------- */
+@media (max-width: 860px) {
+  .sd-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-main {
+    opacity: 0.9;
+  }
 }

@@ -35,7 +35,6 @@ urlpatterns = [
     path("upload-image/", TestImageUploadView.as_view(), name="test-upload-image"),
 
     path("<int:pk>/", TeacherTestDetailView.as_view(), name="test-detail"),
-    path("<int:pk>/<str:action_type>/", TestStatusUpdateView.as_view(), name="test-status-update"),
     path("<int:pk>/submissions/", TestSubmissionsListView.as_view(), name="test-submissions"),
     path("<int:pk>/submissions/<int:submission_id>/", SubmissionDetailView.as_view(), name="submission-detail"),
     path("<int:pk>/submissions/<int:submission_id>/evaluate/", EvaluateSubmissionView.as_view(), name="submission-evaluate"),
@@ -52,6 +51,9 @@ urlpatterns = [
     path("attempts/<int:attempt_id>/answers/", SaveAnswerView.as_view(), name="save-answer"),
     path("attempts/<int:attempt_id>/submit/", SubmitAttemptView.as_view(), name="submit-attempt"),
     path("attempts/<int:attempt_id>/result/", StudentTestResultView.as_view(), name="attempt-result"),
+
+    # Catch-all test status action (publish, complete, schedule, archive) - must come AFTER specific <int:pk>/<subpath>/ routes
+    path("<int:pk>/<str:action_type>/", TestStatusUpdateView.as_view(), name="test-status-update"),
 
     # Management & Principal APIs
     path("management/", ManagementTestListView.as_view(), name="management-tests-list"),

@@ -23,12 +23,14 @@ import {
   BookMarked,
   Filter,
   Menu,
+  LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmWithToast } from "../../services/confirmToast";
 import api from "../../services/api";
 import Sidebar from "../../components/Sidebar";
 import ThemeToggle from "../../components/ThemeToggle";
+import DashboardFooter from "../../components/DashboardFooter";
 
 const STANDARD_CHOICES = [
   "Nursery",
@@ -403,11 +405,17 @@ export default function ClassSectionsPage() {
     );
   };
 
+  const userRole = (
+    localStorage.getItem("role") ||
+    sessionStorage.getItem("role") ||
+    "MANAGEMENT"
+  ).toUpperCase();
+
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
       {/* Universal Management Sidebar */}
       <Sidebar
-        role="MANAGEMENT"
+        role={userRole}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -480,21 +488,30 @@ export default function ClassSectionsPage() {
                 <Plus size={16} />
                 <span>Create Class Section</span>
               </button>
+
+              <Link
+                to="/logout"
+                title="Logout"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-2.5 sm:px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors"
+              >
+                <LogOut size={14} />
+                <span className="hidden sm:inline">Logout</span>
+              </Link>
             </div>
           </div>
         </header>
 
-      <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8 space-y-7">
+      <main className="flex-1 w-full mx-auto max-w-7xl p-4 sm:p-6 lg:p-8 space-y-7">
         {/* Error Banner */}
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+            className="flex items-start gap-3 rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 p-4 text-sm text-rose-800 dark:text-rose-200"
           >
-            <AlertCircle size={20} className="mt-0.5 shrink-0 text-rose-600" />
+            <AlertCircle size={20} className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
             <div>
-              <p className="font-semibold text-rose-900">Connection notice</p>
-              <p className="mt-0.5 text-rose-700">{error}</p>
+              <p className="font-semibold text-rose-900 dark:text-rose-200">Connection notice</p>
+              <p className="mt-0.5 text-rose-700 dark:text-rose-300">{error}</p>
             </div>
           </div>
         )}
@@ -503,71 +520,71 @@ export default function ClassSectionsPage() {
         {/* STATS OVERVIEW CARDS */}
         {/* ========================================================================= */}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-600 bg-slate-700 p-5 shadow-xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Class Sections
                 </p>
-                <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-100">
+                <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
                   {stats.totalSections}
                 </p>
-                <p className="mt-1 text-[11px] text-slate-100">Active divisions</p>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Active divisions</p>
               </div>
-              <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/60 p-3 text-emerald-600 dark:text-emerald-400">
                 <School size={24} />
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-600 bg-slate-700 p-5 shadow-xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Class Teachers
                 </p>
-                <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-100">
+                <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
                   {stats.assignedClassTeachers}{" "}
-                  <span className="text-sm font-normal text-slate-400">/ {stats.totalSections}</span>
+                  <span className="text-sm font-normal text-slate-400 dark:text-slate-500">/ {stats.totalSections}</span>
                 </p>
-                <p className="mt-1 text-[11px] text-slate-100">Assigned homerooms</p>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Assigned homerooms</p>
               </div>
-              <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
+              <div className="rounded-xl bg-teal-50 dark:bg-teal-950/60 p-3 text-teal-600 dark:text-teal-400">
                 <UserCheck size={24} />
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-600 bg-slate-700 p-5 shadow-xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Faculty Specialization
                 </p>
-                <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-100">
+                <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
                   {stats.facultyWithSubjects}{" "}
-                  <span className="text-sm font-normal text-slate-100">/ {stats.totalFaculty}</span>
+                  <span className="text-sm font-normal text-slate-400 dark:text-slate-500">/ {stats.totalFaculty}</span>
                 </p>
-                <p className="mt-1 text-[11px] text-slate-100">Teachers with subjects</p>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Teachers with subjects</p>
               </div>
-              <div className="rounded-xl bg-violet-50 p-3 text-violet-600">
+              <div className="rounded-xl bg-sky-50 dark:bg-sky-950/60 p-3 text-sky-600 dark:text-sky-400">
                 <BookOpen size={24} />
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-600 bg-slate-700 p-5 shadow-xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Subject Allocations
                 </p>
-                <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-100">
+                <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
                   {stats.totalAllocations}
                 </p>
-                <p className="mt-1 text-[11px] text-slate-100">Section-subject mappings</p>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Section-subject mappings</p>
               </div>
-              <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/60 p-3 text-amber-600 dark:text-amber-400">
                 <Layers size={24} />
               </div>
             </div>
@@ -577,18 +594,24 @@ export default function ClassSectionsPage() {
         {/* ========================================================================= */}
         {/* TABS NAVIGATION */}
         {/* ========================================================================= */}
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-px overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-px overflow-x-auto scrollbar-none">
           <button
             onClick={() => handleTabChange("sections")}
             className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === "sections"
-                ? "border-orange-400 text-orange-600"
-                : "border-transparent text-orange-400 hover:text-orange-600 hover:border-orange-300"
+                ? "border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-400"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700"
             }`}
           >
             <School size={17} />
             <span>Class Sections & Class Teachers</span>
-            <span className="rounded-full bg-orange-50 px-2 py-0.5 text-xs text-orange-600">
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                activeTab === "sections"
+                  ? "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+              }`}
+            >
               {classSections.length}
             </span>
           </button>
@@ -597,13 +620,19 @@ export default function ClassSectionsPage() {
             onClick={() => handleTabChange("faculty-subjects")}
             className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === "faculty-subjects"
-                ? "border-orange-400 text-orange-600"
-                : "border-transparent text-orange-400 hover:text-orange-600 hover:border-slate-300"
+                ? "border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-400"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700"
             }`}
           >
             <Users size={17} />
             <span>Assign Subjects to Teachers</span>
-            <span className="rounded-full bg-orange-50 px-2 py-0.5 text-xs text-orange-600">
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                activeTab === "faculty-subjects"
+                  ? "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+              }`}
+            >
               {teachers.length}
             </span>
           </button>
@@ -612,13 +641,19 @@ export default function ClassSectionsPage() {
             onClick={() => handleTabChange("allocations")}
             className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === "allocations"
-                ? "border-orange-400 text-orange-600"
-                : "border-transparent text-orange-400 hover:text-orange-600 hover:border-slate-300"
+                ? "border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-400"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700"
             }`}
           >
             <Layers size={17} />
             <span>Section Subject Allocations</span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                activeTab === "allocations"
+                  ? "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+              }`}
+            >
               {allocations.length}
             </span>
           </button>
@@ -630,23 +665,23 @@ export default function ClassSectionsPage() {
         {activeTab === "sections" && (
           <div className="space-y-5">
             {/* Filter toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-600 bg-slate-700 p-4 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
               <div className="flex flex-1 items-center gap-3">
                 <div className="relative flex-1 max-w-sm">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     placeholder="Search standard, section or teacher..."
                     value={sectionSearch}
                     onChange={(e) => setSectionSearch(e.target.value)}
-                    className="w-full rounded-xl border border-slate-700 bg-black py-2 pl-9 pr-3 text-xs outline-none focus:border-emerald-500 focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500/20"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 py-2 pl-9 pr-3 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/20"
                   />
                 </div>
 
                 <select
                   value={standardFilter}
                   onChange={(e) => setStandardFilter(e.target.value)}
-                  className="rounded-xl border border-slate-700 bg-black px-3 py-2 text-xs font-medium text-slate-100 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20"
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/20"
                 >
                   <option value="ALL">All Grades</option>
                   {Array.from(new Set(classSections.map((c) => c.standard))).map((std) => (
@@ -659,7 +694,7 @@ export default function ClassSectionsPage() {
 
               <button
                 onClick={handleOpenCreateClassModal}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-500 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-500 transition-colors cursor-pointer"
               >
                 <Plus size={15} />
                 <span>New Class Section</span>
@@ -667,29 +702,29 @@ export default function ClassSectionsPage() {
             </div>
 
             {/* Class Sections Table */}
-            <div className="overflow-hidden rounded-2xl border border-slate-400 bg-slate-600 shadow-xs">
-              <div className="border-b border-slate-100 px-5 py-4 flex items-center justify-between">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
+              <div className="border-b border-slate-100 dark:border-slate-800 px-5 py-4 flex items-center justify-between">
                 <div>
-                  <h2 className="font-bold text-black">All Class Sections</h2>
-                  <p className="text-xs text-slate-100 mt-0.5">
+                  <h2 className="font-bold text-slate-900 dark:text-white">All Class Sections</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Click "Assign Class Teacher" to appoint or change the homeroom teacher.
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-slate-500">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {filteredClassSections.length} Sections
                 </span>
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center gap-3 p-12 text-slate-500">
-                  <RefreshCw size={20} className="animate-spin text-indigo-600" />
+                <div className="flex items-center justify-center gap-3 p-12 text-slate-500 dark:text-slate-400">
+                  <RefreshCw size={20} className="animate-spin text-emerald-600 dark:text-emerald-400" />
                   <span className="text-xs font-semibold">Loading class sections...</span>
                 </div>
               ) : filteredClassSections.length === 0 ? (
                 <div className="p-12 text-center">
-                  <School size={36} className="mx-auto mb-3 text-slate-300" />
-                  <p className="font-semibold text-slate-700">No class sections found</p>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <School size={36} className="mx-auto mb-3 text-slate-300 dark:text-slate-700" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">No class sections found</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     {sectionSearch || standardFilter !== "ALL"
                       ? "No sections match your search criteria."
                       : "Create your first class section using the button above."}
@@ -698,7 +733,7 @@ export default function ClassSectionsPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
-                    <thead className="bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500 font-semibold border-b border-slate-200/80">
+                    <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200/80 dark:border-slate-800">
                       <tr>
                         <th className="px-5 py-3.5">#</th>
                         <th className="px-5 py-3.5">Class / Standard</th>
@@ -708,21 +743,21 @@ export default function ClassSectionsPage() {
                         <th className="px-5 py-3.5 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                       {filteredClassSections.map((item, index) => {
                         const classAllocs = allocations.filter((a) => a.class_section === item.id);
                         return (
-                          <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                          <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                             <td className="px-5 py-4 text-xs font-medium text-slate-400">
                               {index + 1}
                             </td>
 
                             <td className="px-5 py-4">
-                              <span className="font-semibold text-slate-900">{item.standard}</span>
+                              <span className="font-semibold text-slate-900 dark:text-white">{item.standard}</span>
                             </td>
 
                             <td className="px-5 py-4">
-                              <span className="inline-flex size-7 items-center justify-center rounded-lg bg-indigo-50 text-xs font-bold text-indigo-700 border border-indigo-100">
+                              <span className="inline-flex size-7 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-xs font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                                 {item.section}
                               </span>
                             </td>
@@ -730,20 +765,20 @@ export default function ClassSectionsPage() {
                             <td className="px-5 py-4">
                               {item.class_teacher ? (
                                 <div className="flex items-center gap-2">
-                                  <div className="flex size-7 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                                  <div className="flex size-7 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300">
                                     <GraduationCap size={15} />
                                   </div>
                                   <div>
-                                    <p className="text-xs font-semibold text-slate-900">
+                                    <p className="text-xs font-semibold text-slate-900 dark:text-white">
                                       {item.class_teacher_name || "Assigned"}
                                     </p>
-                                    <p className="text-[10px] text-emerald-600 font-medium">
+                                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
                                       Class Teacher Appointed
                                     </p>
                                   </div>
                                 </div>
                               ) : (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 border border-amber-200/60">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800">
                                   Unassigned
                                 </span>
                               )}
@@ -755,9 +790,9 @@ export default function ClassSectionsPage() {
                                   setSelectedClassForAllocations(item.id);
                                   handleTabChange("allocations");
                                 }}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors"
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                               >
-                                <Users size={13} className="text-indigo-600" />
+                                <Users size={13} className="text-emerald-600 dark:text-emerald-400" />
                                 <span>{classAllocs.length} Subject Teachers</span>
                               </button>
                             </td>
@@ -766,7 +801,7 @@ export default function ClassSectionsPage() {
                               <div className="inline-flex items-center gap-2">
                                 <button
                                   onClick={() => handleOpenAssignClassTeacher(item)}
-                                  className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer"
                                 >
                                   <UserCheck size={14} />
                                   <span>{item.class_teacher ? "Change Teacher" : "Assign Teacher"}</span>
@@ -774,9 +809,9 @@ export default function ClassSectionsPage() {
 
                                 <Link
                                   to={`/timetable?class=${item.id}`}
-                                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors"
+                                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
                                 >
-                                  <CalendarDays size={14} className="text-slate-500" />
+                                  <CalendarDays size={14} className="text-slate-500 dark:text-slate-400" />
                                   <span>Schedule</span>
                                 </Link>
                               </div>
@@ -798,13 +833,13 @@ export default function ClassSectionsPage() {
         {activeTab === "faculty-subjects" && (
           <div className="space-y-5">
             {/* Rule Explanatory Banner */}
-            <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-indigo-900 shadow-xs">
-              <Sparkles size={20} className="mt-0.5 shrink-0 text-indigo-600" />
+            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/40 p-4 text-emerald-950 dark:text-emerald-100 shadow-xs">
+              <Sparkles size={20} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <div>
-                <p className="font-bold text-sm text-indigo-950">
+                <p className="font-bold text-sm text-emerald-950 dark:text-emerald-100">
                   Faculty Teaching Qualifications & Subject Assignment
                 </p>
-                <p className="mt-0.5 text-xs text-indigo-800 leading-relaxed">
+                <p className="mt-0.5 text-xs text-emerald-800 dark:text-emerald-200/90 leading-relaxed">
                   Management staff assigns subjects to teachers here. Under school policy,{" "}
                   <strong>teachers can teach only assigned subjects in any class section</strong>. Once
                   subjects are assigned to a teacher, they can be scheduled for those subjects across all class
@@ -814,7 +849,7 @@ export default function ClassSectionsPage() {
             </div>
 
             {/* Search & Actions Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
               <div className="relative flex-1 max-w-md">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -822,50 +857,50 @@ export default function ClassSectionsPage() {
                   placeholder="Search faculty by name, employee ID, qualification or subject..."
                   value={teacherSearch}
                   onChange={(e) => setTeacherSearch(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 py-2 pl-9 pr-3 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/20"
                 />
               </div>
 
               <Link
                 to="/management/create-subject"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
               >
-                <BookOpen size={14} className="text-indigo-600" />
+                <BookOpen size={14} className="text-emerald-600 dark:text-emerald-400" />
                 <span>Manage Subjects Catalog</span>
               </Link>
             </div>
 
             {/* Teachers Table */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-              <div className="border-b border-slate-100 px-5 py-4 flex items-center justify-between">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
+              <div className="border-b border-slate-100 dark:border-slate-800 px-5 py-4 flex items-center justify-between">
                 <div>
-                  <h2 className="font-bold text-slate-900">Teaching Faculty Directory</h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <h2 className="font-bold text-slate-900 dark:text-white">Teaching Faculty Directory</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Select any teacher to configure their assigned teaching subjects.
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-slate-500">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {filteredTeachers.length} Faculty Members
                 </span>
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center gap-3 p-12 text-slate-500">
-                  <RefreshCw size={20} className="animate-spin text-indigo-600" />
+                <div className="flex items-center justify-center gap-3 p-12 text-slate-500 dark:text-slate-400">
+                  <RefreshCw size={20} className="animate-spin text-emerald-600 dark:text-emerald-400" />
                   <span className="text-xs font-semibold">Loading faculty profiles...</span>
                 </div>
               ) : filteredTeachers.length === 0 ? (
                 <div className="p-12 text-center">
-                  <Users size={36} className="mx-auto mb-3 text-slate-300" />
-                  <p className="font-semibold text-slate-700">No teachers found</p>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <Users size={36} className="mx-auto mb-3 text-slate-300 dark:text-slate-700" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">No teachers found</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     {teacherSearch ? "No faculty members match your search." : "No teachers registered yet."}
                   </p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
-                    <thead className="bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500 font-semibold border-b border-slate-200/80">
+                    <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200/80 dark:border-slate-800">
                       <tr>
                         <th className="px-5 py-3.5">#</th>
                         <th className="px-5 py-3.5">Faculty Member</th>
@@ -876,34 +911,34 @@ export default function ClassSectionsPage() {
                         <th className="px-5 py-3.5 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                       {filteredTeachers.map((teacher, index) => {
                         const assignedSubs = teacher.assigned_subjects || [];
                         return (
-                          <tr key={teacher.id} className="hover:bg-slate-50/70 transition-colors">
+                          <tr key={teacher.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                             <td className="px-5 py-4 text-xs font-medium text-slate-400">
                               {index + 1}
                             </td>
 
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-2.5">
-                                <div className="flex size-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 font-bold text-xs">
+                                <div className="flex size-8 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
                                   {teacher.first_name?.[0] || teacher.username?.[0] || "T"}
                                 </div>
                                 <div>
-                                  <p className="font-semibold text-slate-900">{teacher.full_name}</p>
+                                  <p className="font-semibold text-slate-900 dark:text-white">{teacher.full_name}</p>
                                   <p className="text-[11px] text-slate-400">@{teacher.username}</p>
                                 </div>
                               </div>
                             </td>
 
                             <td className="px-5 py-4">
-                              <span className="font-mono text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                              <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
                                 {teacher.employee_id || "—"}
                               </span>
                             </td>
 
-                            <td className="px-5 py-4 text-xs text-slate-600">
+                            <td className="px-5 py-4 text-xs text-slate-600 dark:text-slate-300">
                               {teacher.qualification || "—"}
                             </td>
 
@@ -913,14 +948,14 @@ export default function ClassSectionsPage() {
                                   assignedSubs.map((sub) => (
                                     <span
                                       key={sub.id}
-                                      className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-1 text-xs font-semibold text-violet-700 border border-violet-200/60"
+                                      className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-950/60 px-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70"
                                     >
                                       <BookOpen size={11} />
                                       {sub.name}
                                     </span>
                                   ))
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 border border-amber-200/50">
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300 border border-amber-200/50 dark:border-amber-800/60">
                                     No subjects assigned
                                   </span>
                                 )}
@@ -929,7 +964,7 @@ export default function ClassSectionsPage() {
 
                             <td className="px-5 py-4">
                               {teacher.class_section ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200/50">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-800">
                                   <UserCheck size={12} />
                                   {teacher.class_section.name || "Class Teacher"}
                                 </span>
@@ -941,7 +976,7 @@ export default function ClassSectionsPage() {
                             <td className="px-5 py-4 text-right">
                               <button
                                 onClick={() => handleOpenAssignSubjectsTeacher(teacher)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 text-xs font-semibold text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
                               >
                                 <BookMarked size={14} />
                                 <span>Assign Subjects</span>
@@ -964,13 +999,13 @@ export default function ClassSectionsPage() {
         {activeTab === "allocations" && (
           <div className="space-y-5">
             {/* Rule Enforcement Notice */}
-            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-emerald-950 shadow-xs">
-              <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-600" />
+            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/40 p-4 text-emerald-950 dark:text-emerald-100 shadow-xs">
+              <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <div>
                 <p className="font-bold text-sm">
                   Active Rule: Teachers can teach only assigned subjects in any class section
                 </p>
-                <p className="mt-0.5 text-xs text-emerald-800 leading-relaxed">
+                <p className="mt-0.5 text-xs text-emerald-800 dark:text-emerald-200/90 leading-relaxed">
                   When assigning a subject teacher to this section, our governance engine filters teachers
                   strictly by their assigned subjects. You cannot assign a teacher to teach a subject they are not
                   assigned to.
@@ -979,15 +1014,15 @@ export default function ClassSectionsPage() {
             </div>
 
             {/* Class Section Selector & Allocate Button */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   Target Class Section:
                 </span>
                 <select
                   value={selectedClassForAllocations || ""}
                   onChange={(e) => setSelectedClassForAllocations(Number(e.target.value))}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20"
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 px-4 py-2.5 text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/20"
                 >
                   {classSections.map((cs) => (
                     <option key={cs.id} value={cs.id}>
@@ -1000,7 +1035,7 @@ export default function ClassSectionsPage() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleOpenAllocateModal(selectedClassForAllocations)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-500 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-500 transition-colors cursor-pointer"
                 >
                   <Plus size={16} />
                   <span>Allocate Subject Teacher</span>
@@ -1009,9 +1044,9 @@ export default function ClassSectionsPage() {
                 {currentClassForAllocations && (
                   <Link
                     to={`/timetable?class=${currentClassForAllocations.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
                   >
-                    <CalendarDays size={15} className="text-indigo-600" />
+                    <CalendarDays size={15} className="text-emerald-600 dark:text-emerald-400" />
                     <span>View Section Timetable</span>
                   </Link>
                 )}
@@ -1019,34 +1054,34 @@ export default function ClassSectionsPage() {
             </div>
 
             {/* Current Class Allocations Table */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-              <div className="border-b border-slate-100 px-5 py-4 flex items-center justify-between">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
+              <div className="border-b border-slate-100 dark:border-slate-800 px-5 py-4 flex items-center justify-between">
                 <div>
-                  <h2 className="font-bold text-slate-900">
+                  <h2 className="font-bold text-slate-900 dark:text-white">
                     Subject Teachers for{" "}
                     {currentClassForAllocations
                       ? `${currentClassForAllocations.standard} - ${currentClassForAllocations.section}`
                       : "Class Section"}
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Faculty assigned to teach designated curriculum subjects in this section.
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-slate-500">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {currentClassAllocations.length} Assigned Subjects
                 </span>
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center gap-3 p-12 text-slate-500">
-                  <RefreshCw size={20} className="animate-spin text-indigo-600" />
+                <div className="flex items-center justify-center gap-3 p-12 text-slate-500 dark:text-slate-400">
+                  <RefreshCw size={20} className="animate-spin text-emerald-600 dark:text-emerald-400" />
                   <span className="text-xs font-semibold">Loading allocations...</span>
                 </div>
               ) : currentClassAllocations.length === 0 ? (
                 <div className="p-12 text-center">
-                  <Layers size={36} className="mx-auto mb-3 text-slate-300" />
-                  <p className="font-semibold text-slate-700">No subject teachers allocated yet</p>
-                  <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                  <Layers size={36} className="mx-auto mb-3 text-slate-300 dark:text-slate-700" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">No subject teachers allocated yet</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
                     Click "Allocate Subject Teacher" to assign teachers to teach subjects in this section.
                     Remember: faculty can only teach their assigned subjects.
                   </p>
@@ -1054,7 +1089,7 @@ export default function ClassSectionsPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
-                    <thead className="bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500 font-semibold border-b border-slate-200/80">
+                    <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200/80 dark:border-slate-800">
                       <tr>
                         <th className="px-5 py-3.5">#</th>
                         <th className="px-5 py-3.5">Subject</th>
@@ -1063,38 +1098,38 @@ export default function ClassSectionsPage() {
                         <th className="px-5 py-3.5 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                       {currentClassAllocations.map((alloc, index) => {
                         return (
-                          <tr key={alloc.id} className="hover:bg-slate-50/70 transition-colors">
+                          <tr key={alloc.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                             <td className="px-5 py-4 text-xs font-medium text-slate-400">
                               {index + 1}
                             </td>
 
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-2">
-                                <span className="flex size-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                                <span className="flex size-7 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                                   <BookOpen size={14} />
                                 </span>
                                 <div>
-                                  <p className="font-semibold text-slate-900">{alloc.subject_name}</p>
+                                  <p className="font-semibold text-slate-900 dark:text-white">{alloc.subject_name}</p>
                                 </div>
                               </div>
                             </td>
 
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-2">
-                                <div className="flex size-7 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                                <div className="flex size-7 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                                   <GraduationCap size={15} />
                                 </div>
-                                <span className="font-semibold text-slate-800">
+                                <span className="font-semibold text-slate-800 dark:text-slate-100">
                                   {alloc.teacher_name}
                                 </span>
                               </div>
                             </td>
 
                             <td className="px-5 py-4">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200/50">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-800">
                                 <Check size={12} />
                                 Verified Subject Match
                               </span>
@@ -1103,7 +1138,7 @@ export default function ClassSectionsPage() {
                             <td className="px-5 py-4 text-right">
                               <button
                                 onClick={() => handleDeleteAllocation(alloc.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-700 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors cursor-pointer"
                               >
                                 <Trash2 size={13} />
                                 <span>Remove</span>
@@ -1121,25 +1156,27 @@ export default function ClassSectionsPage() {
         )}
       </main>
 
+      <DashboardFooter role={userRole} />
+
       {/* ========================================================================= */}
       {/* MODAL 1: CREATE CLASS SECTION */}
       {/* ========================================================================= */}
       {isCreateClassModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                   <School size={19} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">Create Class Section</h3>
-                  <p className="text-xs text-slate-500">Define standard, section & homeroom teacher</p>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-base">Create Class Section</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Define standard, section & homeroom teacher</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsCreateClassModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-600"
+                className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X size={18} />
               </button>
@@ -1147,14 +1184,14 @@ export default function ClassSectionsPage() {
 
             <form onSubmit={handleCreateClassSection} className="mt-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Grade / Standard *
                 </label>
                 <select
                   value={createClassForm.standard}
                   onChange={(e) => setCreateClassForm({ ...createClassForm, standard: e.target.value })}
                   required
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-2.5 text-xs sm:text-sm font-medium outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 p-2.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/20"
                 >
                   {STANDARD_CHOICES.map((std) => (
                     <option key={std} value={std}>
@@ -1165,7 +1202,7 @@ export default function ClassSectionsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Section Identifier (e.g. A, B, C) *
                 </label>
                 <input
@@ -1175,18 +1212,18 @@ export default function ClassSectionsPage() {
                   onChange={(e) => setCreateClassForm({ ...createClassForm, section: e.target.value.toUpperCase() })}
                   required
                   placeholder="e.g. A"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-2.5 text-xs sm:text-sm font-medium outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 uppercase"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 p-2.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/20 uppercase"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Class Teacher (Optional)
                 </label>
                 <select
                   value={createClassForm.class_teacher}
                   onChange={(e) => setCreateClassForm({ ...createClassForm, class_teacher: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-2.5 text-xs sm:text-sm font-medium outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 p-2.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/20"
                 >
                   <option value="">-- No Class Teacher Assigned --</option>
                   {teachers.map((t) => (
@@ -1200,18 +1237,18 @@ export default function ClassSectionsPage() {
                 </p>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsCreateClassModalOpen(false)}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-500 disabled:opacity-50"
+                  className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50"
                 >
                   {submitting ? "Creating..." : "Create Section"}
                 </button>
@@ -1226,22 +1263,22 @@ export default function ClassSectionsPage() {
       {/* ========================================================================= */}
       {assignClassTeacherModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                   <UserCheck size={19} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">Assign Class Teacher</h3>
-                  <p className="text-xs text-slate-500">
+                  <h3 className="font-bold text-slate-900 dark:text-white text-base">Assign Class Teacher</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {assignClassTeacherModal.standard} - {assignClassTeacherModal.section}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setAssignClassTeacherModal(null)}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-600"
+                className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X size={18} />
               </button>
@@ -1249,13 +1286,13 @@ export default function ClassSectionsPage() {
 
             <form onSubmit={handleSaveClassTeacher} className="mt-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Select Appointed Class Teacher
                 </label>
                 <select
                   value={assignClassTeacherValue}
                   onChange={(e) => setAssignClassTeacherValue(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-2.5 text-xs sm:text-sm font-medium outline-none transition-all duration-300 ease-in-out hover:border-emerald-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 cursor-pointer"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 p-2.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 outline-none transition-all duration-300 ease-in-out hover:border-emerald-400 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 cursor-pointer"
                 >
                   <option value="">-- Remove / No Class Teacher --</option>
                   {teachers.map((t) => {
@@ -1269,16 +1306,16 @@ export default function ClassSectionsPage() {
                     );
                   })}
                 </select>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   Select a faculty member to manage attendance and homeroom responsibilities.
                 </p>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setAssignClassTeacherModal(null)}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 >
                   Cancel
                 </button>
@@ -1300,42 +1337,42 @@ export default function ClassSectionsPage() {
       {/* ========================================================================= */}
       {assignSubjectsTeacherModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                   <BookMarked size={19} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">Assign Teaching Subjects</h3>
-                  <p className="text-xs text-slate-500">
+                  <h3 className="font-bold text-slate-900 dark:text-white text-base">Assign Teaching Subjects</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Faculty: <strong>{assignSubjectsTeacherModal.full_name}</strong> ({assignSubjectsTeacherModal.employee_id})
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setAssignSubjectsTeacherModal(null)}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-600"
+                className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="my-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 border border-slate-200">
-              <p className="font-semibold text-slate-800">Teaching Eligibility Rule:</p>
+            <div className="my-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              <p className="font-semibold text-slate-800 dark:text-slate-100">Teaching Eligibility Rule:</p>
               <p className="mt-0.5">
                 This teacher will ONLY be permitted to teach the subjects selected below across all class sections.
               </p>
             </div>
 
             <form onSubmit={handleSaveTeacherSubjects} className="flex-1 flex flex-col overflow-hidden">
-              <div className="flex items-center justify-between py-2 text-xs font-semibold text-slate-600">
+              <div className="flex items-center justify-between py-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
                 <span>Select Subjects ({selectedSubjectIdsForTeacher.length} selected):</span>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setSelectedSubjectIdsForTeacher(subjects.map((s) => s.id))}
-                    className="text-indigo-600 hover:underline"
+                    className="text-emerald-600 dark:text-emerald-400 hover:underline"
                   >
                     Select All
                   </button>
@@ -1343,7 +1380,7 @@ export default function ClassSectionsPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedSubjectIdsForTeacher([])}
-                    className="text-slate-500 hover:underline"
+                    className="text-slate-500 dark:text-slate-400 hover:underline"
                   >
                     Clear All
                   </button>
@@ -1364,8 +1401,8 @@ export default function ClassSectionsPage() {
                         key={subject.id}
                         className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
                           isChecked
-                            ? "border-violet-300 bg-violet-50/60 text-violet-900 shadow-2xs"
-                            : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                            ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-100 shadow-2xs"
+                            : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
                         }`}
                       >
                         <div className="flex items-center gap-3">
@@ -1373,7 +1410,7 @@ export default function ClassSectionsPage() {
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => toggleSubjectForTeacher(subject.id)}
-                            className="size-4 rounded-md border-slate-300 text-violet-600 focus:ring-violet-500 accent-violet-600"
+                            className="size-4 rounded-md border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600"
                           />
                           <div>
                             <p className="font-semibold text-xs sm:text-sm">{subject.name}</p>
@@ -1382,7 +1419,7 @@ export default function ClassSectionsPage() {
                         </div>
 
                         {isChecked && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-violet-700">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                             <Check size={14} /> Assigned
                           </span>
                         )}
@@ -1392,18 +1429,18 @@ export default function ClassSectionsPage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100 mt-2">
+              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100 dark:border-slate-800 mt-2">
                 <button
                   type="button"
                   onClick={() => setAssignSubjectsTeacherModal(null)}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-violet-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-violet-500 disabled:opacity-50"
+                  className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50"
                 >
                   {submitting ? "Updating..." : `Save Assigned Subjects (${selectedSubjectIdsForTeacher.length})`}
                 </button>
@@ -1418,20 +1455,20 @@ export default function ClassSectionsPage() {
       {/* ========================================================================= */}
       {isAllocateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                   <Layers size={19} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">Allocate Subject Teacher</h3>
-                  <p className="text-xs text-slate-500">Cross-validated by faculty subject assignment</p>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-base">Allocate Subject Teacher</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Cross-validated by faculty subject assignment</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsAllocateModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-600"
+                className="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X size={18} />
               </button>

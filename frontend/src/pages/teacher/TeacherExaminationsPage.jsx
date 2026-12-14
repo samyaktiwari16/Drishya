@@ -816,7 +816,7 @@ export default function TeacherExaminationsPage() {
                       <button
                         type="button"
                         onClick={() => handleOpenSubmissions(test)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 px-2.5 py-1 text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:underline px-2.5 py-1 text-xs font-semibold transition-colors"
                         title="View student submissions and evaluate"
                       >
                         <Users size={13} />

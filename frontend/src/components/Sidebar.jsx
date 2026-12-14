@@ -23,12 +23,14 @@ import {
   Library,
   Settings,
   FileCheck2,
+  Video,
 } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 
 const NAVIGATION_CONFIG = {
   PRINCIPAL: [
     { label: "Executive Dashboard", to: "/principal/dashboard", icon: LayoutDashboard },
+    { label: "Live Meetings", to: "/principal/meetings", icon: Video },
     { label: "Attendance Control", to: "/principal/attendance", icon: UserCheck },
     { label: "Examinations Oversight", to: "/principal/examinations", icon: FileCheck2 },
     { label: "Students Directory", to: "/principal/students-directory", icon: GraduationCap },
@@ -37,13 +39,14 @@ const NAVIGATION_CONFIG = {
     { label: "Class Sections", to: "/management/classes", icon: School },
     { label: "Subjects & Allocations", to: "/management/subjects", icon: BookOpen },
     { label: "Timetable", to: "/management/timetable", icon: CalendarDays },
-    { label: "Library Overview", to: "/management/library", icon: BookMarked },
+    { label: "Library Books & Stock", to: "/principal/library", icon: BookMarked },
     { label: "School Notices", to: "/management/notices", icon: Megaphone },
     { label: "Appoint Head Management", to: "/management/register-teacher", icon: ShieldCheck },
     { label: "My Profile", to: "/profile", icon: User },
   ],
   MANAGEMENT_HEAD: [
     { label: "Dashboard", to: "/management/dashboard", icon: LayoutDashboard },
+    { label: "Leadership Meetings", to: "/management/meetings", icon: Video },
     { label: "Attendance Management", to: "/management/attendance", icon: UserCheck },
     { label: "Examinations Oversight", to: "/management/examinations", icon: FileCheck2 },
     { label: "Students Directory", to: "/management/students-directory", icon: GraduationCap },
@@ -52,13 +55,14 @@ const NAVIGATION_CONFIG = {
     { label: "Class Sections", to: "/management/classes", icon: School },
     { label: "Subjects & Allocations", to: "/management/subjects", icon: BookOpen },
     { label: "Timetable", to: "/management/timetable", icon: CalendarDays },
-    { label: "Library Overview", to: "/management/library", icon: BookMarked },
+    { label: "Library Books & Stock", to: "/management/library", icon: BookMarked },
     { label: "Notices", to: "/management/notices", icon: Megaphone },
     { label: "Register Management Staff", to: "/management/register-teacher", icon: Users },
     { label: "My Profile", to: "/profile", icon: User },
   ],
   MANAGEMENT_STAFF: [
     { label: "Dashboard", to: "/management/dashboard", icon: LayoutDashboard },
+    { label: "Leadership Meetings", to: "/management/meetings", icon: Video },
     { label: "Attendance Management", to: "/management/attendance", icon: UserCheck },
     { label: "Examinations Oversight", to: "/management/examinations", icon: FileCheck2 },
     { label: "Students Directory", to: "/management/students-directory", icon: GraduationCap },
@@ -67,7 +71,7 @@ const NAVIGATION_CONFIG = {
     { label: "Class Sections", to: "/management/classes", icon: School },
     { label: "Subjects & Allocations", to: "/management/subjects", icon: BookOpen },
     { label: "Timetable", to: "/management/timetable", icon: CalendarDays },
-    { label: "Library Overview", to: "/management/library", icon: BookMarked },
+    { label: "Library Books & Stock", to: "/management/library", icon: BookMarked },
     { label: "Notices", to: "/management/notices", icon: Megaphone },
     { label: "Register Student", to: "/management/register-student", icon: GraduationCap },
     { label: "Register Faculty / Staff", to: "/management/register-teacher", icon: Users },
@@ -75,6 +79,7 @@ const NAVIGATION_CONFIG = {
   ],
   TEACHER: [
     { label: "Dashboard", to: "/teacher/dashboard", icon: LayoutDashboard },
+    { label: "Live Classes & Meetings", to: "/teacher/live-classes", icon: Video },
     { label: "Academic Results & Evaluations", to: "/teacher/academic-results", icon: Award },
     { label: "Students Directory", to: "/teacher/students-directory", icon: GraduationCap },
     { label: "Teachers Directory", to: "/teacher/teachers/directory", icon: Users },
@@ -88,6 +93,7 @@ const NAVIGATION_CONFIG = {
   ],
   STUDENT: [
     { label: "Dashboard", to: "/student/dashboard", icon: LayoutDashboard },
+    { label: "Live Video Classes", to: "/student/live-classes", icon: Video },
     { label: "My Attendance", to: "/student/attendance", icon: UserCheck },
     { label: "My Examinations", to: "/student/examinations", icon: FileCheck2 },
     { label: "Assignments & Marks", to: "/student/assignments", icon: Award },
@@ -170,7 +176,7 @@ export default function Sidebar({
       : userRole;
 
   const meta = ROLE_METADATA[userRole] || ROLE_METADATA.MANAGEMENT;
-  const navItems = customNav || NAVIGATION_CONFIG[effectiveKey] || NAVIGATION_CONFIG[userRole] || NAVIGATION_CONFIG.MANAGEMENT;
+  const navItems = customNav || NAVIGATION_CONFIG[effectiveKey] || NAVIGATION_CONFIG[userRole] || NAVIGATION_CONFIG.MANAGEMENT_STAFF;
 
   const storedUsername =
     localStorage.getItem("username") ||

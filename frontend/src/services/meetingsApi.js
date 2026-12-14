@@ -1,0 +1,18 @@
+import api from "./api";
+
+const BASE = "/meetings";
+
+export const meetingsApi = {
+  getOptions: () => api.get(`${BASE}/options/`),
+  getRooms: (params = {}) => api.get(`${BASE}/rooms/`, { params }),
+  createRoom: (data) => api.post(`${BASE}/rooms/`, data),
+  joinByCode: (roomCode) => api.post(`${BASE}/rooms/join/`, { room_code: roomCode }),
+  getRoomDetail: (roomCode) => api.get(`${BASE}/rooms/${encodeURIComponent(roomCode)}/`),
+  syncRoom: (roomCode, data) => api.post(`${BASE}/rooms/${encodeURIComponent(roomCode)}/sync/`, data),
+  sendChat: (roomCode, content) =>
+    api.post(`${BASE}/rooms/${encodeURIComponent(roomCode)}/chat/`, { content }),
+  leaveRoom: (roomCode) => api.post(`${BASE}/rooms/${encodeURIComponent(roomCode)}/leave/`),
+  endRoom: (roomCode) => api.post(`${BASE}/rooms/${encodeURIComponent(roomCode)}/end/`),
+};
+
+export default meetingsApi;

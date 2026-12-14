@@ -71,6 +71,13 @@ export default function StudentAssignmentsMarksPage() {
 
   // Open submission modal for an assignment
   const handleOpenSubmitModal = (assignment) => {
+    const isPastDue =
+      assignment?.is_past_due ||
+      (assignment?.due_date ? new Date(assignment.due_date) < new Date() : false);
+    if (isPastDue) {
+      toast.error("The due date for this assignment has passed. Submissions are locked.");
+      return;
+    }
     setSubmittingAssign(assignment);
     setSubmissionFile(null);
     setSubmissionNotes(assignment.submission?.notes || "");
@@ -80,6 +87,15 @@ export default function StudentAssignmentsMarksPage() {
   const handleSubmitAssignment = async (e) => {
     e.preventDefault();
     if (!submittingAssign) return;
+
+    const isPastDue =
+      submittingAssign.is_past_due ||
+      (submittingAssign.due_date ? new Date(submittingAssign.due_date) < new Date() : false);
+    if (isPastDue) {
+      toast.error("The due date for this assignment has passed. Submissions are locked.");
+      setSubmittingAssign(null);
+      return;
+    }
 
     if (!submissionFile && !submissionNotes.trim()) {
       toast.error("Please attach a document or provide text notes.");
@@ -264,9 +280,10 @@ export default function StudentAssignmentsMarksPage() {
 
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {filteredAssignments.map((a) => {
-                      const isSubmitted = a.status === "SUBMITTED";
+                      const isSubmitted = a.status === "SUBMITTED" || a.status === "GRADED";
                       const due = new Date(a.due_date);
-                      const isOverdue = due < new Date() && !isSubmitted;
+                      const isPastDue = a.is_past_due || (a.due_date ? due < new Date() : false);
+                      const isOverdue = isPastDue && !isSubmitted;
 
                       return (
                         <Card key={a.id} className="flex flex-col justify-between">
@@ -337,19 +354,30 @@ export default function StudentAssignmentsMarksPage() {
                                   <span>Turned in</span>
                                 </span>
 
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenSubmitModal(a)}
-                                  className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400"
-                                >
-                                  Update Submission
-                                </button>
+                                {isPastDue ? (
+                                  <span className="text-[11px] font-semibold text-rose-500 flex items-center gap-1">
+                                    <AlertCircle size={12} /> Deadline Passed
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenSubmitModal(a)}
+                                    className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer"
+                                  >
+                                    Update Submission
+                                  </button>
+                                )}
+                              </div>
+                            ) : isPastDue ? (
+                              <div className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 cursor-not-allowed">
+                                <AlertCircle size={14} />
+                                <span>Due Date Passed (Locked)</span>
                               </div>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => handleOpenSubmitModal(a)}
-                                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition-colors"
+                                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition-colors cursor-pointer"
                               >
                                 <Upload size={14} />
                                 <span>Submit Assignment</span>

@@ -43,6 +43,7 @@ import {
   ArrowRight,
   FileCheck2,
   BarChart3,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmWithToast } from "../../services/confirmToast";
@@ -54,6 +55,7 @@ import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import ThemeToggle from "../../components/ThemeToggle";
 import DashboardFooter from "../../components/DashboardFooter";
+import Background3D from "../../components/bg";
 
 const ENDPOINTS = {
   classes: "/management/class-sections/",
@@ -687,11 +689,19 @@ export default function ManagementDashboard() {
 
 
               <Link
-                to="/management/library"
+                to={isPrincipal ? "/principal/meetings" : "/management/meetings"}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 px-3 py-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 border border-sky-200/60 dark:border-sky-800/60 hover:bg-sky-100 dark:hover:bg-sky-900/40 transition-colors"
+              >
+                <Video size={14} className="text-sky-600 dark:text-sky-400" />
+                <span>{isPrincipal ? "Conduct Meeting" : "Meetings"}</span>
+              </Link>
+
+              <Link
+                to={isPrincipal ? "/principal/library" : "/management/library"}
                 className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
               >
                 <Library size={14} className="text-emerald-600 dark:text-emerald-400" />
-                <span>Library</span>
+                <span>Library Stock</span>
               </Link>
 
               <button
@@ -717,7 +727,20 @@ export default function ManagementDashboard() {
           <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800">
             <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
             <div data-speed="25" className="gsap-parallax absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/15 blur-3xl pointer-events-none" />
-
+            <Background3D
+              color="#5b8cff"
+              accent="#a855f7"
+              intensity={0.85}
+              className="z-0"
+            />
+            <div
+              className="
+                absolute inset-0 z-[1]
+                pointer-events-none
+                bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(2,6,23,0.65)_100%)]
+              "
+              aria-hidden="true"
+            />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
                 {/* Small Illustration Image */}
@@ -746,12 +769,18 @@ export default function ManagementDashboard() {
                     </span>
                   </h1>
                   <p className="text-xs sm:text-sm font-normal leading-relaxed text-slate-300">
-                    Central authority to assign subjects to faculty, configure class-section teaching responsibilities, timetable scheduling, and campus admissions.
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap sm:flex-nowrap gap-3 shrink-0">
+              <div className="flex flex-wrap gap-3 shrink-0">
+                <Link
+                  to={isPrincipal ? "/principal/meetings" : "/management/meetings"}
+                  className="flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-sky-600/30 hover:bg-sky-500 transition-all hover:scale-[1.02]"
+                >
+                  <Video size={16} />
+                  {isPrincipal ? "Conduct Meeting" : "Meetings"}
+                </Link>
                 <Link
                   to={isPrincipal ? "/principal/attendance" : "/management/attendance"}
                   className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500 transition-all hover:scale-[1.02]"

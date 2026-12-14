@@ -449,6 +449,7 @@ class StudentTestListSerializer(serializers.ModelSerializer):
     attempt_status = serializers.SerializerMethodField()
     attempt_id = serializers.SerializerMethodField()
     score = serializers.SerializerMethodField()
+    is_expired = serializers.SerializerMethodField()
 
     class Meta:
         model = Test
@@ -473,7 +474,20 @@ class StudentTestListSerializer(serializers.ModelSerializer):
             "attempt_status",
             "attempt_id",
             "score",
+            "is_expired",
         ]
+
+    def get_is_expired(self, obj):
+        from datetime import datetime
+        from django.utils import timezone
+        if obj.status in ["COMPLETED", "ARCHIVED"]:
+            return True
+        if obj.test_date and obj.end_time:
+            end_dt = datetime.combine(obj.test_date, obj.end_time)
+            if timezone.is_naive(end_dt):
+                end_dt = timezone.make_aware(end_dt, timezone.get_current_timezone())
+            return timezone.now() > end_dt
+        return False
 
     def get_attempt_status(self, obj):
         student = self.context.get("student")

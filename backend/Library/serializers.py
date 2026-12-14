@@ -79,9 +79,10 @@ class BookSerializer(serializers.ModelSerializer):
 
 
 class BookListSerializer(serializers.ModelSerializer):
-    """Lightweight serializer for list views."""
+    """Serializer for catalog list views with complete book details and quantities."""
     cover_image_url = serializers.SerializerMethodField()
     is_available = serializers.SerializerMethodField()
+    issued_copies = serializers.SerializerMethodField()
 
     class Meta:
         model = Book
@@ -90,12 +91,16 @@ class BookListSerializer(serializers.ModelSerializer):
             "title",
             "author",
             "isbn",
+            "publisher",
+            "publication_year",
             "category",
+            "description",
             "language",
             "shelf_number",
             "cover_image_url",
             "available_copies",
             "total_copies",
+            "issued_copies",
             "is_available",
             "is_active",
         ]
@@ -110,6 +115,9 @@ class BookListSerializer(serializers.ModelSerializer):
 
     def get_is_available(self, obj):
         return obj.available_copies > 0
+
+    def get_issued_copies(self, obj):
+        return max(0, (obj.total_copies or 0) - (obj.available_copies or 0))
 
 
 # ──────────────────────────────────────────────

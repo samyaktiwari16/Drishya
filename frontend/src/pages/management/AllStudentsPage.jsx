@@ -25,6 +25,7 @@ import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import DashboardFooter from "../../components/DashboardFooter";
 import { LoadingSpinner } from "../../components/UIComponents";
+import Background3D from "../../components/bg";
 
 export default function AllStudentsPage() {
   const navigate = useNavigate();
@@ -318,6 +319,12 @@ export default function AllStudentsPage() {
           <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-slate-800">
             <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-64 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
             <div data-speed="25" className="gsap-parallax absolute left-1/3 bottom-0 -mb-10 size-52 rounded-full bg-indigo-500/15 blur-3xl pointer-events-none" />
+                <Background3D
+                  color="#5b8cff"
+                  accent="#a855f7"
+                  intensity={0.85}
+                  className="z-0"
+                />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="space-y-2 max-w-2xl">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-semibold text-emerald-300 border border-emerald-400/20">

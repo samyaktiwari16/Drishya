@@ -15,5 +15,6 @@ urlpatterns = [
     path('attendance/', include('Attendance.urls')),
     path('tests/', include('Examinations.urls')),
     path('examinations/', include('Examinations.urls')),
+    path('meetings/', include('Meetings.urls')),
 
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

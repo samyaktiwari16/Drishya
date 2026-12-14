@@ -98,7 +98,7 @@ export function DropdownPopover({
   return (
     <div
       style={{ marginTop: placement.includes("top") ? undefined : offset }}
-      className={`absolute z-50 min-w-[13rem] rounded-2xl border border-[#6ee7b7] dark:border-emerald-800 bg-[#f0fdf4] dark:bg-slate-900 p-1.5 shadow-xl shadow-emerald-950/15 backdrop-blur-md overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${placementClasses} ${className}`}
+      className={`absolute z-50 min-w-[13rem] rounded-2xl border border-[#6ee7b7] dark:border-emerald-800 bg-[#f0fdf4] dark:bg-slate-900 p-1.5 shadow-xl shadow-emerald-950/15 backdrop-blur-md overflow-hidden dropdown-slow-reveal ${placementClasses} ${className}`}
     >
       {children}
     </div>
@@ -163,7 +163,7 @@ export function DropdownItem({
       role="menuitem"
       disabled={disabled}
       onClick={handleClick}
-      className={`group flex w-full min-w-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium transition-all text-left ${
+      className={`dropdown-item-reveal group flex w-full min-w-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium transition-all text-left ${
         disabled
           ? "cursor-not-allowed opacity-40 text-slate-400"
           : destructive
@@ -291,18 +291,25 @@ export default function Dropdown({
     (opt) => String(opt.value) === String(value)
   );
 
-  // Close on outside click
+  // Close on outside click or Escape
   useEffect(() => {
     function handleClickOutside(event) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsOpen(false);
       }
     }
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
     if (isOpen) {
       document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
     }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
 
@@ -393,17 +400,17 @@ export default function Dropdown({
           )}
           <ChevronDown
             size={16}
-            className={`transition-transform duration-200 ${
+            className={`transition-transform duration-300 ease-out ${
               isOpen ? "rotate-180 text-emerald-600" : "text-emerald-600/70 group-hover:text-emerald-700"
             }`}
           />
         </div>
       </button>
 
-      {/* Floating Dropdown Menu in light green theme */}
+      {/* Floating Dropdown Menu in light green theme with slow reveal */}
       {isOpen && (
         <div
-          className={`absolute left-0 right-0 z-50 mt-1.5 w-full min-w-0 max-w-full rounded-2xl border border-[#6ee7b7] dark:border-emerald-800 bg-[#f0fdf4] dark:bg-slate-900 p-1.5 shadow-2xl shadow-emerald-950/15 backdrop-blur-md overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${dropdownClassName}`}
+          className={`absolute left-0 right-0 z-50 mt-1.5 w-full min-w-0 max-w-full rounded-2xl border border-[#6ee7b7] dark:border-emerald-800 bg-[#f0fdf4]/95 dark:bg-slate-900/95 p-1.5 shadow-2xl shadow-emerald-950/15 backdrop-blur-md overflow-hidden dropdown-slow-reveal ${dropdownClassName}`}
         >
           {/* Optional Search Filter */}
           {shouldShowSearch && (
@@ -444,7 +451,7 @@ export default function Dropdown({
                 No matching options found.
               </div>
             ) : (
-              filteredOptions.map((opt) => {
+              filteredOptions.map((opt, idx) => {
                 const isSelected = String(opt.value) === String(value);
                 return (
                   <button
@@ -454,7 +461,8 @@ export default function Dropdown({
                     aria-selected={isSelected}
                     disabled={opt.disabled}
                     onClick={() => handleSelect(opt.value)}
-                    className={`group flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs sm:text-sm transition-all overflow-hidden ${
+                    style={{ "--dropdown-item-delay": `${Math.min(idx * 24, 240)}ms` }}
+                    className={`dropdown-item-reveal group flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs sm:text-sm transition-all overflow-hidden ${
                       isSelected
                         ? "bg-emerald-600 text-white font-semibold shadow-xs"
                         : opt.disabled

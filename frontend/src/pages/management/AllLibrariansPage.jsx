@@ -144,13 +144,6 @@ export default function AllLibrariansPage() {
           onOpenSidebar={() => setSidebarOpen(true)}
           actions={
             <div className="flex items-center gap-2">
-              <Link
-                to="/management/register-teacher"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-linear-to-r from-amber-600 to-orange-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:from-amber-500 hover:to-orange-500 transition-all"
-              >
-                <Plus size={14} />
-                <span>Register Librarian</span>
-              </Link>
               <button
                 type="button"
                 onClick={loadLibrarians}

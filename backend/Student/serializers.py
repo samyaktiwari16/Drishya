@@ -1,6 +1,7 @@
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -237,13 +238,18 @@ class StudentAssignmentSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get("request")
         student = getattr(request.user, "student_profile", None) if request else None
-        assignment = attrs.get("assignment")
+        assignment = attrs.get("assignment") or (self.instance.assignment if self.instance else None)
 
         if student and assignment and assignment.class_section_id:
             if student.class_section_id != assignment.class_section_id:
                 raise serializers.ValidationError(
                     "You cannot submit an assignment assigned to another class."
                 )
+
+        if assignment and assignment.due_date and timezone.now() > assignment.due_date:
+            raise serializers.ValidationError(
+                {"detail": "The due date for this assignment has passed. Uploads are now locked."}
+            )
 
         return attrs
     

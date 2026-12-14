@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     'Library',
     'Attendance',
     'Examinations',
+    'Meetings',
 
     'rest_framework',
     'corsheaders',

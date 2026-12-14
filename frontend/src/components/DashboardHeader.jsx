@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Menu, Bell, User } from "lucide-react";
+import { Menu, Bell, User, LogOut } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 
 export default function DashboardHeader({
@@ -93,7 +93,7 @@ export default function DashboardHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-2.5">
         {actions}
 
         {/* Global Notices link */}
@@ -125,6 +125,16 @@ export default function DashboardHeader({
               {roleDisplay}
             </p>
           </div>
+        </Link>
+
+        {/* Top Logout Button */}
+        <Link
+          to="/logout"
+          title="Logout"
+          className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 hover:border-rose-300 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50 transition-colors shrink-0"
+        >
+          <LogOut size={14} />
+          <span className="hidden sm:inline">Logout</span>
         </Link>
       </div>
     </header>

@@ -92,8 +92,8 @@ class BookListCreateView(APIView):
         elif active == "false":
             books = books.filter(is_active=False)
         else:
-            # Default: show active books only to non-librarians
-            if request.user.role != "LIBRARIAN":
+            # Default: show active books only to non-staff readers
+            if request.user.role not in ("LIBRARIAN", "MANAGEMENT", "PRINCIPAL"):
                 books = books.filter(is_active=True)
 
         # Sorting

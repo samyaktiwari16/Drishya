@@ -50,7 +50,12 @@ import StudentExaminationsPage from "./pages/student/StudentExaminationsPage";
 import StudentTestTakingPage from "./pages/student/StudentTestTakingPage";
 import ManagementExaminationsPage from "./pages/management/ManagementExaminationsPage";
 
+// Video Conferencing & Live Classes
+import MeetingsHubPage from "./pages/commonpage/MeetingsHubPage";
+import VideoMeetPage from "./pages/commonpage/VideoMeetPage";
+
 import Notification from "./components/Notify";
+import GlobalAnimatedSelects from "./components/GlobalAnimatedSelects";
 import { ThemeProvider } from "./context/ThemeContext";
 import "./App.css";
 
@@ -86,6 +91,7 @@ function App() {
     <ThemeProvider>
       <BrowserRouter>
         <Notification />
+        <GlobalAnimatedSelects />
         <Routes>
           {/* Public / Auth */}
           <Route path="/" element={<Login />} />
@@ -151,6 +157,25 @@ function App() {
           <Route path="/principal/attendance" element={<PrincipalAttendancePage />} />
           <Route path="/principal/examinations" element={<ManagementExaminationsPage />} />
           <Route path="/management/library" element={<ManagementLibraryPage />} />
+          <Route path="/principal/library" element={<ManagementLibraryPage />} />
+          <Route path="/meetings" element={<MeetingsHubPage />} />
+          <Route path="/meeting" element={<MeetingsHubPage />} />
+          <Route path="/meet" element={<MeetingsHubPage />} />
+          <Route path="/meet/:roomCode" element={<VideoMeetPage />} />
+          <Route path="/live-classes" element={<MeetingsHubPage />} />
+          <Route path="/student/live-classes" element={<MeetingsHubPage />} />
+          <Route path="/student/meetings" element={<MeetingsHubPage />} />
+          <Route path="/student/meeting" element={<MeetingsHubPage />} />
+          <Route path="/teacher/live-classes" element={<MeetingsHubPage />} />
+          <Route path="/teacher/meetings" element={<MeetingsHubPage />} />
+          <Route path="/teacher/meeting" element={<MeetingsHubPage />} />
+          <Route path="/management/meetings" element={<MeetingsHubPage />} />
+          <Route path="/management/meeting" element={<MeetingsHubPage />} />
+          <Route path="/management/live-classes" element={<MeetingsHubPage />} />
+          <Route path="/principal/meetings" element={<MeetingsHubPage />} />
+          <Route path="/principal/meeting" element={<MeetingsHubPage />} />
+          <Route path="/principal/live-classes" element={<MeetingsHubPage />} />
+          <Route path="/librarian/meetings" element={<MeetingsHubPage />} />
           <Route path="/management/subjects" element={<SubjectsManagementPage />} />
           <Route path="/management/create-subject" element={<CreateSubject />} />
           <Route path="/management/create-notice" element={<CreateNotice />} />

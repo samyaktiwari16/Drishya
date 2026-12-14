@@ -59,6 +59,14 @@ export default function StudentExaminationsPage() {
     }
   };
 
+  const isTestExpired = (t) =>
+    Boolean(
+      t.is_expired ||
+        t.status === "COMPLETED" ||
+        t.status === "ARCHIVED" ||
+        (t.test_date && t.end_time && new Date(`${t.test_date}T${t.end_time}`) < new Date())
+    );
+
   // Filtered lists
   const availableTests = useMemo(() => {
     return tests.filter((t) => {
@@ -67,12 +75,12 @@ export default function StudentExaminationsPage() {
         t.attempt_status !== "SUBMITTED" &&
         t.attempt_status !== "EVALUATED" &&
         t.attempt_status !== "TIMED_OUT";
-      return isLive && notCompleted;
+      return isLive && notCompleted && !isTestExpired(t);
     });
   }, [tests]);
 
   const upcomingTests = useMemo(() => {
-    return tests.filter((t) => t.status === "SCHEDULED");
+    return tests.filter((t) => t.status === "SCHEDULED" && !isTestExpired(t));
   }, [tests]);
 
   const completedTests = useMemo(() => {
@@ -81,7 +89,7 @@ export default function StudentExaminationsPage() {
         t.attempt_status === "SUBMITTED" ||
         t.attempt_status === "EVALUATED" ||
         t.attempt_status === "TIMED_OUT" ||
-        t.status === "COMPLETED"
+        isTestExpired(t)
       );
     });
   }, [tests]);
@@ -271,16 +279,16 @@ export default function StudentExaminationsPage() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {currentTabTests.map((t) => {
-                const isAvailable =
-                  (t.status === "PUBLISHED" || t.status === "ONGOING") &&
-                  t.attempt_status !== "SUBMITTED" &&
-                  t.attempt_status !== "EVALUATED" &&
-                  t.attempt_status !== "TIMED_OUT";
-                const isInProgress = t.attempt_status === "IN_PROGRESS";
+                const expired = isTestExpired(t);
                 const isSubmitted =
                   t.attempt_status === "SUBMITTED" ||
                   t.attempt_status === "EVALUATED" ||
                   t.attempt_status === "TIMED_OUT";
+                const isAvailable =
+                  (t.status === "PUBLISHED" || t.status === "ONGOING") &&
+                  !isSubmitted &&
+                  !expired;
+                const isInProgress = t.attempt_status === "IN_PROGRESS" && !expired;
 
                 return (
                   <Card
@@ -303,6 +311,8 @@ export default function StudentExaminationsPage() {
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                             isSubmitted
                               ? "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                              : expired
+                              ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
                               : isInProgress
                               ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 animate-pulse"
                               : isAvailable
@@ -314,6 +324,8 @@ export default function StudentExaminationsPage() {
                             ? "In Progress"
                             : isSubmitted
                             ? "Submitted"
+                            : expired
+                            ? "Due Date Passed"
                             : isAvailable
                             ? "Available Now"
                             : "Scheduled"}
@@ -380,6 +392,11 @@ export default function StudentExaminationsPage() {
                           <Play size={14} />
                           <span>{isInProgress ? "Resume Test" : "Start Test Now"}</span>
                         </button>
+                      ) : expired ? (
+                        <div className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 cursor-not-allowed">
+                          <AlertCircle size={14} />
+                          <span>Due Date Passed (Locked)</span>
+                        </div>
                       ) : (
                         <div className="flex items-center justify-between text-xs text-slate-500">
                           <span className="flex items-center gap-1 font-semibold text-indigo-600">

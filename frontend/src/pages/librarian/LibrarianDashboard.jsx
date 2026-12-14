@@ -19,6 +19,7 @@ import {
   TrendingDown,
   CalendarCheck2,
   BookX,
+  LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import Sidebar from "../../components/Sidebar";
@@ -172,6 +173,14 @@ export default function LibrarianDashboard() {
             >
               <RefreshCw size={15} className={loading ? "animate-spin text-emerald-500" : ""} />
             </button>
+            <Link
+              to="/logout"
+              title="Logout"
+              className="flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors"
+            >
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Logout</span>
+            </Link>
           </div>
         </header>
 

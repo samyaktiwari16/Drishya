@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useLenisGsap } from "../../effect/useLenisGsap";
+import Background3D from "../../components/bg";
 import {
   BookOpen,
   CalendarDays,
@@ -35,6 +36,7 @@ import {
   Download,
   Eye,
   Check,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -173,6 +175,13 @@ export default function StudentDashboard() {
 
   // Open upload modal for an assignment
   const handleOpenUploadModal = (assignment) => {
+    const isPastDue =
+      assignment?.is_past_due ||
+      (assignment?.due_date ? new Date(assignment.due_date) < new Date() : false);
+    if (isPastDue) {
+      toast.error("The due date for this assignment has passed. Uploads are now locked.");
+      return;
+    }
     setSelectedAssignment(assignment);
     setUploadFile(null);
     setUploadNotes(assignment?.submission?.notes || "");
@@ -183,6 +192,14 @@ export default function StudentDashboard() {
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
     if (!selectedAssignment) return;
+    const isPastDue =
+      selectedAssignment.is_past_due ||
+      (selectedAssignment.due_date ? new Date(selectedAssignment.due_date) < new Date() : false);
+    if (isPastDue) {
+      toast.error("The due date for this assignment has passed. Uploads are locked.");
+      setUploadModalOpen(false);
+      return;
+    }
     if (!uploadFile && !uploadNotes.trim()) {
       toast.error("Please attach a document or provide submission notes.");
       return;
@@ -229,11 +246,21 @@ export default function StudentDashboard() {
       return;
     }
 
+    const isExpired =
+      test.is_expired ||
+      test.status === "COMPLETED" ||
+      (test.test_date && test.end_time && new Date(`${test.test_date}T${test.end_time}`) < new Date());
+
+    if (isExpired) {
+      toast.error("The due date for this test has passed. You can no longer attempt or submit it.");
+      return;
+    }
+
     try {
       await examinationsApi.startOrResumeAttempt(test.id);
       navigate(`/student/examinations/${test.id}/take`);
     } catch (err) {
-      navigate(`/student/examinations/${test.id}/take`);
+      toast.error(err.response?.data?.error || "Cannot start test at this time.");
     }
   };
 
@@ -374,6 +401,15 @@ export default function StudentDashboard() {
               />
               <span className="hidden sm:inline">Refresh</span>
             </button>
+
+            <Link
+              to="/logout"
+              title="Logout"
+              className="flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors"
+            >
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Logout</span>
+            </Link>
           </div>
         </header>
 
@@ -383,7 +419,12 @@ export default function StudentDashboard() {
           <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800">
             <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
             <div data-speed="25" className="gsap-parallax absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/15 blur-3xl pointer-events-none" />
-
+            <Background3D
+              color="#5b8cff"
+              accent="#a855f7"
+              intensity={0.85}
+              className="z-0"
+            />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
                 <div data-speed="-12" className="gsap-parallax relative shrink-0">
@@ -428,6 +469,13 @@ export default function StudentDashboard() {
               </div>
 
               <div className="flex flex-wrap sm:flex-nowrap gap-3 shrink-0">
+                <Link
+                  to="/student/live-classes"
+                  className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500 transition-all hover:scale-[1.02]"
+                >
+                  <Video size={16} />
+                  Live Classes
+                </Link>
                 <a
                   href="#examinations-section"
                   className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-teal-600/30 hover:from-teal-500 hover:to-emerald-500 transition-all hover:scale-[1.02]"
@@ -635,6 +683,9 @@ export default function StudentDashboard() {
                     data.assignments.map((item, idx) => {
                       const isGraded = item.status === "GRADED" || item.marks_obtained != null;
                       const isSubmitted = item.status === "SUBMITTED" || item.submission != null;
+                      const isPastDue =
+                        item.is_past_due ||
+                        (item.due_date ? new Date(item.due_date) < new Date() : false);
 
                       return (
                         <div
@@ -694,15 +745,22 @@ export default function StudentDashboard() {
                               </span>
                             )}
 
-                            {/* Direct Upload / Re-upload Button on Dashboard */}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenUploadModal(item)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-500 transition-colors"
-                            >
-                              <Upload size={14} />
-                              <span>{isSubmitted ? "Re-upload" : "Upload"}</span>
-                            </button>
+                            {/* Direct Upload / Re-upload Button on Dashboard (Locked after due date) */}
+                            {isPastDue ? (
+                              <span className="inline-flex items-center gap-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                <AlertCircle size={13} />
+                                <span>Due Date Passed</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenUploadModal(item)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-500 transition-colors cursor-pointer"
+                              >
+                                <Upload size={14} />
+                                <span>{isSubmitted ? "Re-upload" : "Upload"}</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -759,6 +817,10 @@ export default function StudentDashboard() {
                       test.attempt_status === "SUBMITTED" ||
                       test.attempt_status === "EVALUATED" ||
                       test.attempt_status === "TIMED_OUT";
+                    const isExpired =
+                      test.is_expired ||
+                      test.status === "COMPLETED" ||
+                      (test.test_date && test.end_time && new Date(`${test.test_date}T${test.end_time}`) < new Date());
 
                     return (
                       <div
@@ -799,6 +861,11 @@ export default function StudentDashboard() {
                               <CheckCircle2 size={14} />
                               Completed
                             </span>
+                          ) : isExpired ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                              <AlertCircle size={14} />
+                              Due Date Passed
+                            </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-600 dark:text-teal-400">
                               <Sparkles size={14} />
@@ -806,14 +873,21 @@ export default function StudentDashboard() {
                             </span>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => handleTakeTest(test)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-teal-500 transition-colors"
-                          >
-                            <Play size={13} />
-                            <span>{isAttempted ? "Review Answers" : "Answer Questions"}</span>
-                          </button>
+                          {!isAttempted && isExpired ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 cursor-not-allowed">
+                              <AlertCircle size={13} />
+                              <span>Closed</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleTakeTest(test)}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-teal-500 transition-colors cursor-pointer"
+                            >
+                              <Play size={13} />
+                              <span>{isAttempted ? "Review Answers" : "Answer Questions"}</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
