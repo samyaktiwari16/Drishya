@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from Users.permission import IsStudent
+from Users.tasks import dispatch_email
 from Users.views import UserProfileView
 
 from Teacher.models import ( 
@@ -152,6 +153,32 @@ class AssignmentUploadView(APIView):
 
         if serializer.is_valid():
             sub = serializer.save(student=student)
+
+            # Dispatch confirmation mail to student and alert to teacher
+            student_name = request.user.get_full_name() or request.user.username
+            if request.user.email:
+                dispatch_email(
+                    subject=f"Assignment Uploaded: {assignment.title}",
+                    body_lines=[
+                        f"Hello {student_name},",
+                        f"Your assignment submission for '{assignment.title}' ({assignment.subject.name}) has been received.",
+                        f"Submission ID: #{sub.id}",
+                    ],
+                    recipient_list=[request.user.email],
+                    badge="Assignment Receipt",
+                )
+            teacher_email = getattr(getattr(assignment.teacher, "user", None), "email", "")
+            if teacher_email:
+                dispatch_email(
+                    subject=f"New Assignment Submission: {assignment.title}",
+                    body_lines=[
+                        f"Student {student_name} uploaded a submission for '{assignment.title}'.",
+                        f"Class Section: {assignment.class_section}",
+                    ],
+                    recipient_list=[teacher_email],
+                    badge="Assignment Upload",
+                )
+
             return Response(
                 {
                     "message": "Assignment submitted successfully!",
@@ -303,6 +330,30 @@ def start_or_resume_test_attempt(student, test):
             status="IN_PROGRESS",
             deadline=safe_deadline
         )
+        student_user = getattr(student, "user", None)
+        student_name = (student_user.get_full_name() or student_user.username) if student_user else "Student"
+        if student_user and student_user.email:
+            dispatch_email(
+                subject=f"Test Started: {test.title}",
+                body_lines=[
+                    f"Hello {student_name},",
+                    f"You have started the test '{test.title}' ({test.subject.name}).",
+                    f"Duration: {test.duration_minutes or 30} minutes.",
+                    f"Deadline: {safe_deadline.strftime('%Y-%m-%d %H:%M UTC')}",
+                ],
+                recipient_list=[student_user.email],
+                badge="Test Started",
+            )
+        teacher_email = getattr(getattr(test.teacher, "user", None), "email", "")
+        if teacher_email:
+            dispatch_email(
+                subject=f"Student Started Test: {test.title}",
+                body_lines=[
+                    f"{student_name} has started attempting '{test.title}'.",
+                ],
+                recipient_list=[teacher_email],
+                badge="Test Activity",
+            )
 
     return attempt, None
 

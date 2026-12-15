@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from Users.permission import IsTeacher
+from Users.tasks import dispatch_email
 
 from django.shortcuts import get_object_or_404
 from django.db.models import Q
@@ -103,6 +104,29 @@ class AssignmentCreateView(APIView):
             assignment = serializer.save(
                 teacher=request.user.teacher_profile
             )
+
+            if assignment.class_section_id:
+                student_emails = list(
+                    StudentProfile.objects.filter(
+                        class_section_id=assignment.class_section_id,
+                        is_active=True,
+                        user__is_active=True,
+                    )
+                    .exclude(user__email="")
+                    .values_list("user__email", flat=True)
+                )
+                if student_emails:
+                    due_str = assignment.due_date.strftime("%Y-%m-%d %H:%M UTC") if assignment.due_date else "See portal"
+                    dispatch_email(
+                        subject=f"New Assignment Posted: {assignment.title}",
+                        body_lines=[
+                            f"A new assignment '{assignment.title}' for {assignment.subject.name} has been uploaded by your teacher.",
+                            f"Class Section: {assignment.class_section}",
+                            f"Due Date: {due_str}",
+                        ],
+                        recipient_list=student_emails,
+                        badge="New Assignment",
+                    )
 
             return Response(
                 {

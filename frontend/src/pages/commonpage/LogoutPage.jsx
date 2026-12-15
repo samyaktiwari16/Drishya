@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import ThemeToggle from "../../components/ThemeToggle";
 import ThreeSchoolLogoutCanvas from "../../components/ThreeSchoolLogoutCanvas";
+import Background3D from "../../components/BannerBg";
 
 const TOTAL_COUNTDOWN = 8;
 
@@ -108,7 +109,7 @@ export default function LogoutPage() {
       className="relative min-h-screen flex flex-col justify-between p-4 sm:p-8 bg-gradient-to-br from-sky-50 via-emerald-50/40 to-amber-50/40 dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950/30 text-slate-800 dark:text-slate-100 transition-colors overflow-hidden"
     >
       {/* Interactive Three.js + GSAP 3D School Campus (Studying, Laptops & Playground) */}
-      <ThreeSchoolLogoutCanvas  />
+      <ThreeSchoolLogoutCanvas />
 
       {/* Top Bar: Campus Scene Pills + Theme Toggle */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-3">

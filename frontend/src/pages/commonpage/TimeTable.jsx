@@ -328,6 +328,16 @@ export default function TimetablePage() {
                 <RefreshCw size={15} className={loading ? "animate-spin text-emerald-600" : ""} />
               </button>
 
+              {isManagement && (
+                <Link
+                  to={userRole === "PRINCIPAL" ? "/principal/ai-timetable" : "/management/ai-timetable"}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 sm:py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
+                >
+                  <Sparkles size={14} />
+                  <span>AI Timetable Agent</span>
+                </Link>
+              )}
+
               {isManagement && selectedClass && (
                 <button
                   type="button"

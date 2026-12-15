@@ -1,251 +1,9 @@
-import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { ChevronDown, ChevronRight, Check, Search, X } from "lucide-react";
-
-/**
- * Context for Compound Dropdown (Root, Popover, Menu, Item, etc.)
- */
-const DropdownContext = createContext(null);
-const SubmenuContext = createContext(null);
-
-export function useDropdownContext() {
-  const context = useContext(DropdownContext);
-  if (!context) {
-    throw new Error("Dropdown compound components must be rendered within Dropdown.Root");
-  }
-  return context;
-}
-
-/**
- * Dropdown.Root
- */
-export function DropdownRoot({ children, className = "" }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef(null);
-
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isOpen]);
-
-  const value = {
-    isOpen,
-    setIsOpen,
-    toggleOpen: () => setIsOpen((prev) => !prev),
-    close: () => setIsOpen(false),
-  };
-
-  return (
-    <DropdownContext.Provider value={value}>
-      <div
-        ref={containerRef}
-        className={`relative inline-block text-left ${className}`}
-      >
-        {React.Children.map(children, (child) => {
-          if (!child) return null;
-          // If child is not Popover, assume it acts as or contains the trigger
-          if (child.type === DropdownPopover) {
-            return child;
-          }
-          return React.cloneElement(child, {
-            onClick: (e) => {
-              child.props.onClick?.(e);
-              value.toggleOpen();
-            },
-            "aria-haspopup": "menu",
-            "aria-expanded": isOpen,
-          });
-        })}
-      </div>
-    </DropdownContext.Provider>
-  );
-}
-
-/**
- * Dropdown.Popover
- */
-export function DropdownPopover({
-  children,
-  className = "",
-  placement = "bottom left",
-  offset = 6,
-}) {
-  const { isOpen } = useDropdownContext();
-
-  if (!isOpen) return null;
-
-  let placementClasses = "left-0 mt-1.5 origin-top-left";
-  if (placement.includes("right top")) {
-    placementClasses = "left-full top-0 ml-1.5 origin-top-left";
-  } else if (placement.includes("right")) {
-    placementClasses = "right-0 mt-1.5 origin-top-right";
-  }
-
-  return (
-    <div
-      style={{ marginTop: placement.includes("top") ? undefined : offset }}
-      className={`absolute z-50 min-w-[13rem] rounded-2xl border border-[#6ee7b7] dark:border-emerald-800 bg-[#f0fdf4] dark:bg-slate-900 p-1.5 shadow-xl shadow-emerald-950/15 backdrop-blur-md overflow-hidden dropdown-slow-reveal ${placementClasses} ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
-
-/**
- * Dropdown.Menu
- */
-export function DropdownMenu({ children, className = "" }) {
-  return (
-    <div
-      role="menu"
-      className={`min-w-0 w-full space-y-0.5 focus:outline-none ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
-
-/**
- * Dropdown.Section
- */
-export function DropdownSection({ children, title, className = "" }) {
-  return (
-    <div role="group" className={`py-0.5 ${className}`}>
-      {title && (
-        <div className="px-3 py-1 text-[10px] font-bold tracking-wider text-emerald-800/70 dark:text-emerald-400/70 uppercase">
-          {title}
-        </div>
-      )}
-      {children}
-    </div>
-  );
-}
-
-/**
- * Dropdown.Item
- */
-export function DropdownItem({
-  children,
-  addon,
-  icon: Icon,
-  disabled = false,
-  onAction,
-  onClick,
-  className = "",
-  destructive = false,
-}) {
-  const { close } = useDropdownContext();
-
-  const handleClick = (e) => {
-    if (disabled) return;
-    onClick?.(e);
-    onAction?.();
-    close();
-  };
-
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      onClick={handleClick}
-      className={`dropdown-item-reveal group flex w-full min-w-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium transition-all text-left ${
-        disabled
-          ? "cursor-not-allowed opacity-40 text-slate-400"
-          : destructive
-          ? "text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700"
-          : "text-emerald-950 dark:text-emerald-100 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/80 hover:text-emerald-900 dark:hover:text-emerald-200"
-      } ${className}`}
-    >
-      <div className="flex items-center gap-2 truncate min-w-0">
-        {Icon && (
-          <Icon
-            size={16}
-            className="shrink-0 text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform"
-          />
-        )}
-        <span className="truncate">{children}</span>
-      </div>
-
-      {addon && (
-        <span className="shrink-0 rounded-md bg-emerald-200/50 dark:bg-emerald-900/40 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">
-          {addon}
-        </span>
-      )}
-    </button>
-  );
-}
-
-/**
- * Dropdown.Separator
- */
-export function DropdownSeparator({ className = "" }) {
-  return (
-    <div
-      role="separator"
-      className={`my-1 border-t border-emerald-200/70 dark:border-emerald-800/60 ${className}`}
-    />
-  );
-}
-
-/**
- * SubmenuTrigger for nested dropdown menus
- */
-export function SubmenuTrigger({ children }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const triggerRef = useRef(null);
-
-  const value = {
-    isOpen,
-    setIsOpen,
-    toggleOpen: () => setIsOpen((prev) => !prev),
-    close: () => setIsOpen(false),
-  };
-
-  return (
-    <SubmenuContext.Provider value={value}>
-      <div
-        ref={triggerRef}
-        className="relative"
-        onMouseEnter={() => setIsOpen(true)}
-        onMouseLeave={() => setIsOpen(false)}
-      >
-        {React.Children.map(children, (child) => {
-          if (!child) return null;
-          if (child.type === DropdownPopover) {
-            return isOpen ? child : null;
-          }
-          return (
-            <div className="flex items-center justify-between w-full">
-              {React.cloneElement(child, {
-                className: `${child.props.className || ""} flex-1`,
-              })}
-              <ChevronRight size={14} className="text-emerald-600 mr-2 pointer-events-none" />
-            </div>
-          );
-        })}
-      </div>
-    </SubmenuContext.Provider>
-  );
-}
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Check, Search, X } from "lucide-react";
 
 /**
  * Universal Elegant Form Dropdown Component
- * Features light green theme (#f0fdf4) matching the forms and teacher dashboard.
+ * Features light green theme (#f0fdf4) and slow-reveal animation.
  */
 export default function Dropdown({
   label,
@@ -296,11 +54,13 @@ export default function Dropdown({
     function handleClickOutside(event) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsOpen(false);
+        setSearchQuery("");
       }
     }
     function handleKeyDown(event) {
       if (event.key === "Escape") {
         setIsOpen(false);
+        setSearchQuery("");
       }
     }
     if (isOpen) {
@@ -318,9 +78,6 @@ export default function Dropdown({
     if (isOpen && searchInputRef.current) {
       searchInputRef.current.focus();
     }
-    if (!isOpen) {
-      setSearchQuery("");
-    }
   }, [isOpen]);
 
   // Filtered options based on search query
@@ -337,8 +94,17 @@ export default function Dropdown({
   const shouldShowSearch =
     searchable !== undefined ? searchable : normalizedOptions.length > 5;
 
+  const handleToggle = () => {
+    setIsOpen((prev) => {
+      const next = !prev;
+      if (!next) setSearchQuery("");
+      return next;
+    });
+  };
+
   const handleSelect = (val) => {
     onChange?.(val);
+    setSearchQuery("");
     setIsOpen(false);
   };
 
@@ -362,7 +128,7 @@ export default function Dropdown({
       <button
         type="button"
         disabled={disabled}
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={handleToggle}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         className={`group flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs sm:text-sm font-medium transition-all outline-none overflow-hidden ${
@@ -512,11 +278,3 @@ export default function Dropdown({
     </div>
   );
 }
-
-// Attach compound subcomponents to Dropdown
-Dropdown.Root = DropdownRoot;
-Dropdown.Popover = DropdownPopover;
-Dropdown.Menu = DropdownMenu;
-Dropdown.Section = DropdownSection;
-Dropdown.Item = DropdownItem;
-Dropdown.Separator = DropdownSeparator;

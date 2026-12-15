@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useLenisGsap } from "../../effect/useLenisGsap";
-import Background3D from "../../components/bg";
+import Background3D from "../../components/BannerBg";
 import {
   BookOpen,
   CalendarDays,
@@ -276,14 +276,14 @@ export default function StudentDashboard() {
   const attendancePercentage =
     data.attendance.length > 0
       ? Math.round(
-          (data.attendance.filter(
-            (item) =>
-              item.status?.toUpperCase() === "PRESENT" ||
-              item.present === true
-          ).length /
-            data.attendance.length) *
-            100
-        )
+        (data.attendance.filter(
+          (item) =>
+            item.status?.toUpperCase() === "PRESENT" ||
+            item.present === true
+        ).length /
+          data.attendance.length) *
+        100
+      )
       : null;
 
   const pendingAssignments = data.assignments.filter((item) => {
@@ -312,9 +312,8 @@ export default function StudentDashboard() {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Navbar */}
         <header
-          className={`sticky top-0 z-30 flex h-16 items-center justify-between px-4 sm:px-8 navbar-glass transition-all duration-300 ${
-            isScrolled ? "is-scrolled" : ""
-          }`}
+          className={`sticky top-0 z-30 flex h-16 items-center justify-between px-4 sm:px-8 navbar-glass transition-all duration-300 ${isScrolled ? "is-scrolled" : ""
+            }`}
         >
           <div className="flex items-center gap-3">
             <button
@@ -422,7 +421,7 @@ export default function StudentDashboard() {
             <Background3D
               color="#5b8cff"
               accent="#a855f7"
-              intensity={0.85}
+              intensity={2.85}
               className="z-0"
             />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">

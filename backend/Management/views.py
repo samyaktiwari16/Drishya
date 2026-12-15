@@ -36,6 +36,16 @@ from .models import (
 from Library.models import LibrarianProfile
 from Teacher.models import TeacherProfile
 from Student.models import StudentProfile
+from django.db import transaction
+from Drishya.cache_utils import cache_get_or_set, bump_cache_version
+from .timetable_agent import (
+    build_school_roster,
+    parse_timetable_prompt,
+    validate_timetable_spec,
+    narrate_timetable_solution,
+    apply_natural_language_edit,
+)
+from .timetable_solver import solve_timetable
 
 
 class StudentRegisterView(APIView):
@@ -549,6 +559,7 @@ class TimetableListCreateView(APIView):
 
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        bump_cache_version("timetable")
 
         return Response(
             serializer.data,
@@ -587,6 +598,7 @@ class TimetableDetailView(APIView):
 
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        bump_cache_version("timetable")
 
         return Response(serializer.data)
 
@@ -605,6 +617,7 @@ class TimetableDetailView(APIView):
 
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        bump_cache_version("timetable")
 
         return Response(serializer.data)
 
@@ -616,6 +629,7 @@ class TimetableDetailView(APIView):
         )
 
         timetable.delete()
+        bump_cache_version("timetable")
 
         return Response(
             {
@@ -654,6 +668,7 @@ class NoticeListCreateView(APIView):
         serializer.save(
             created_by=request.user
         )
+        bump_cache_version("notices")
 
         return Response(
             serializer.data,
@@ -692,6 +707,7 @@ class NoticeDetailView(APIView):
 
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        bump_cache_version("notices")
 
         return Response(serializer.data)
 
@@ -710,6 +726,7 @@ class NoticeDetailView(APIView):
 
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        bump_cache_version("notices")
 
         return Response(serializer.data)
 
@@ -721,6 +738,7 @@ class NoticeDetailView(APIView):
         )
 
         notice.delete()
+        bump_cache_version("notices")
 
         return Response(
             {
@@ -1017,18 +1035,257 @@ class DashboardStatsView(APIView):
         return [IsAuthenticated()]
 
     def get(self, request):
-        total_students = StudentProfile.objects.count()
-        total_teachers = TeacherProfile.objects.count()
-        total_librarians = LibrarianProfile.objects.count()
-        total_classes = ClassSection.objects.count()
-        total_subjects = Subject.objects.count()
-        total_allocations = TeacherClassSubject.objects.count()
+        def build():
+            return {
+                "total_students": StudentProfile.objects.count(),
+                "total_teachers": TeacherProfile.objects.count(),
+                "total_librarians": LibrarianProfile.objects.count(),
+                "total_classes": ClassSection.objects.count(),
+                "total_subjects": Subject.objects.count(),
+                "total_allocations": TeacherClassSubject.objects.count(),
+            }
+
+        data, _hit = cache_get_or_set("mgmt_stats", [], build, timeout=60)
+        return Response(data)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HYBRID LLM PARSER + CONSTRAINT SOLVER TIMETABLE AGENT APIS
+# ─────────────────────────────────────────────────────────────────────────────
+
+class AITimetableContextView(APIView):
+    """GET /management/timetable/ai/context/ -> DB roster for RAG & form builder."""
+    permission_classes = [IsAuthenticated, IsManagement]
+
+    def get(self, request):
+        roster = build_school_roster()
+        return Response({"roster": roster})
+
+
+class AITimetableParseView(APIView):
+    """POST /management/timetable/ai/parse/ -> Step [1] Parser + Step [2] Validator."""
+    permission_classes = [IsAuthenticated, IsManagement]
+
+    def post(self, request):
+        prompt = (request.data.get("prompt") or "").strip()
+        raw_spec = request.data.get("spec")
+
+        roster = build_school_roster()
+        if raw_spec and isinstance(raw_spec, dict):
+            parser_mode = "structured_input"
+            cached = False
+            parsed_spec = raw_spec
+        elif prompt:
+            parsed = parse_timetable_prompt(prompt)
+            parsed_spec = parsed["spec"]
+            parser_mode = parsed["parser_mode"]
+            cached = parsed["cached"]
+            roster = parsed["roster"]
+        else:
+            return Response(
+                {"detail": "Provide either a natural-language prompt or a structured timetable spec."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        validation = validate_timetable_spec(parsed_spec, roster=roster)
+        return Response({
+            "parser_mode": parser_mode,
+            "cached": cached,
+            "raw_spec": parsed_spec,
+            "validation": validation,
+        })
+
+
+class AITimetableGenerateView(APIView):
+    """
+    POST /management/timetable/ai/generate/
+    Full Hybrid Pipeline: [1] Parser -> [2] Validator -> [3] CP-SAT/CSP Solver -> [4] Narrator.
+    """
+    permission_classes = [IsAuthenticated, IsManagement]
+
+    def post(self, request):
+        prompt = (request.data.get("prompt") or "").strip()
+        raw_spec = request.data.get("spec")
+        roster = build_school_roster()
+
+        if raw_spec and isinstance(raw_spec, dict):
+            parsed_spec = raw_spec
+            parser_mode = "structured_input"
+            cached = False
+        elif prompt:
+            parsed = parse_timetable_prompt(prompt)
+            parsed_spec = parsed["spec"]
+            parser_mode = parsed["parser_mode"]
+            cached = parsed["cached"]
+            roster = parsed["roster"]
+        else:
+            return Response(
+                {"detail": "Provide either a prompt or structured spec."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        validation = validate_timetable_spec(parsed_spec, roster=roster)
+        if not validation["valid"]:
+            return Response({
+                "parser_mode": parser_mode,
+                "cached": cached,
+                "validation": validation,
+                "solver_result": None,
+                "narrative": {
+                    "summary": "Validation failed before invoking the solver. Please resolve the errors listed below.",
+                    "highlights": validation["errors"],
+                    "teacher_utilization": [],
+                },
+                "spec": validation["normalized_spec"],
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        norm_spec = validation["normalized_spec"]
+        solver_result = solve_timetable(norm_spec)
+        narrative = narrate_timetable_solution(norm_spec, solver_result)
 
         return Response({
-            "total_students": total_students,
-            "total_teachers": total_teachers,
-            "total_librarians": total_librarians,
-            "total_classes": total_classes,
-            "total_subjects": total_subjects,
-            "total_allocations": total_allocations,
-        })
+            "parser_mode": parser_mode,
+            "cached": cached,
+            "validation": validation,
+            "solver_result": solver_result,
+            "narrative": narrative,
+            "spec": norm_spec,
+        }, status=status.HTTP_200_OK if solver_result["feasible"] else status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+
+class AITimetableEditView(APIView):
+    """
+    POST /management/timetable/ai/edit/
+    Natural-language targeted tweak on the generated timetable + deterministic re-solve.
+    """
+    permission_classes = [IsAuthenticated, IsManagement]
+
+    def post(self, request):
+        spec = request.data.get("spec")
+        current_assignments = request.data.get("assignments") or []
+        instruction = (request.data.get("instruction") or "").strip()
+
+        if not isinstance(spec, dict) or not instruction:
+            return Response(
+                {"detail": "Provide both the current spec and a natural-language edit instruction."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        roster = build_school_roster()
+        updated_spec, pinned, edit_notes = apply_natural_language_edit(
+            spec, current_assignments, instruction, roster
+        )
+        validation = validate_timetable_spec(updated_spec, roster=roster)
+        if not validation["valid"]:
+            return Response({
+                "validation": validation,
+                "edit_notes": edit_notes,
+                "solver_result": None,
+                "narrative": {
+                    "summary": "Edit produced invalid constraints.",
+                    "highlights": validation["errors"],
+                    "teacher_utilization": [],
+                },
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        solver_result = solve_timetable(validation["normalized_spec"], pinned_assignments=pinned)
+        if not solver_result["feasible"] and pinned:
+            # Retry without pinning unaffected slots if full relocation needed
+            solver_result = solve_timetable(validation["normalized_spec"], pinned_assignments=[])
+
+        narrative = narrate_timetable_solution(
+            validation["normalized_spec"], solver_result, edit_instruction=instruction
+        )
+
+        return Response({
+            "validation": validation,
+            "edit_notes": edit_notes,
+            "solver_result": solver_result,
+            "narrative": narrative,
+            "spec": validation["normalized_spec"],
+        }, status=status.HTTP_200_OK if solver_result["feasible"] else status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+
+class AITimetablePublishView(APIView):
+    """
+    POST /management/timetable/ai/publish/
+    Atomically persists clash-free solver assignments into the Timetable table
+    for the included class sections.
+    """
+    permission_classes = [IsAuthenticated, IsManagement]
+
+    def post(self, request):
+        assignments = request.data.get("assignments")
+        if not isinstance(assignments, list) or len(assignments) == 0:
+            return Response(
+                {"detail": "No timetable assignments provided to save."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        roster = build_school_roster()
+        class_by_label = {c["id"]: c["db_id"] for c in roster["classes"]}
+        subj_by_name = {s["name"]: s["id"] for s in roster["subjects"]}
+        teacher_by_name = {t["name"]: t["id"] for t in roster["teachers"]}
+
+        resolved_rows = []
+        target_class_ids = set()
+
+        for row in assignments:
+            cid = class_by_label.get(str(row.get("class_id")))
+            sid = subj_by_name.get(str(row.get("subject")))
+            tid = row.get("teacher_id") or teacher_by_name.get(str(row.get("teacher")))
+            day = str(row.get("day", "")).upper()
+            try:
+                period = int(row.get("period"))
+            except (TypeError, ValueError):
+                return Response({"detail": f"Invalid period in row {row}."}, status=status.HTTP_400_BAD_REQUEST)
+
+            if not cid or not sid or not tid or day not in ("MON", "TUE", "WED", "THU", "FRI", "SAT"):
+                return Response(
+                    {"detail": f"Unrecognized class, subject, teacher, or day in slot: {row}"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            target_class_ids.add(cid)
+            resolved_rows.append(
+                Timetable(
+                    class_section_id=cid,
+                    day=day,
+                    period=period,
+                    subject_id=sid,
+                    teacher_id=int(tid),
+                )
+            )
+
+        # Ensure external classes not being replaced don't collide on teacher_id/day/period
+        external_busy = set(
+            Timetable.objects.exclude(class_section_id__in=target_class_ids)
+            .values_list("teacher_id", "day", "period")
+        )
+        for obj in resolved_rows:
+            if (obj.teacher_id, obj.day, obj.period) in external_busy:
+                return Response(
+                    {
+                        "detail": (
+                            f"Teacher ID {obj.teacher_id} already teaches another unreplaced class on "
+                            f"{obj.day} Period {obj.period}. Include that class in the solve or block that slot."
+                        )
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+        with transaction.atomic():
+            Timetable.objects.filter(class_section_id__in=target_class_ids).delete()
+            created = Timetable.objects.bulk_create(resolved_rows)
+
+        bump_cache_version("timetable")
+        bump_cache_version("mgmt_stats")
+
+        return Response(
+            {
+                "message": f"Published {len(created)} clash-free timetable periods across {len(target_class_ids)} class section(s).",
+                "saved_count": len(created),
+                "class_section_ids": sorted(target_class_ids),
+            },
+            status=status.HTTP_201_CREATED,
+        )

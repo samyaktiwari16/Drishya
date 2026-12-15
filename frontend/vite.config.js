@@ -9,8 +9,24 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
-      "@untitledui/icons": path.resolve(import.meta.dirname, "./src/shims/untitledui-icons.jsx"),
-      "react-aria-components": path.resolve(import.meta.dirname, "./src/shims/react-aria-components.jsx"),
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (id.includes("/three/")) return "vendor-three";
+          if (id.includes("/gsap/") || id.includes("/lenis/") || id.includes("/framer-motion/") || id.includes("/motion-dom/") || id.includes("/motion-utils/")) {
+            return "vendor-motion";
+          }
+          if (id.includes("/lucide-react/")) return "vendor-icons";
+          if (id.includes("/react-router") || id.includes("/react-dom/") || id.includes("/react/")) {
+            return "vendor-react";
+          }
+          return "vendor-utils";
+        },
+      },
     },
   },
 });

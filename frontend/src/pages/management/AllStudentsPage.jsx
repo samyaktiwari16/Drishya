@@ -25,7 +25,7 @@ import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import DashboardFooter from "../../components/DashboardFooter";
 import { LoadingSpinner } from "../../components/UIComponents";
-import Background3D from "../../components/bg";
+import Background3D from "../../components/BannerBg";
 
 export default function AllStudentsPage() {
   const navigate = useNavigate();
@@ -322,7 +322,7 @@ export default function AllStudentsPage() {
                 <Background3D
                   color="#5b8cff"
                   accent="#a855f7"
-                  intensity={0.85}
+                  intensity={2.5}
                   className="z-0"
                 />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">

@@ -39,6 +39,7 @@ const NAVIGATION_CONFIG = {
     { label: "Class Sections", to: "/management/classes", icon: School },
     { label: "Subjects & Allocations", to: "/management/subjects", icon: BookOpen },
     { label: "Timetable", to: "/management/timetable", icon: CalendarDays },
+    { label: "AI Timetable Agent", to: "/principal/ai-timetable", icon: Sparkles },
     { label: "Library Books & Stock", to: "/principal/library", icon: BookMarked },
     { label: "School Notices", to: "/management/notices", icon: Megaphone },
     { label: "Appoint Head Management", to: "/management/register-teacher", icon: ShieldCheck },
@@ -55,6 +56,7 @@ const NAVIGATION_CONFIG = {
     { label: "Class Sections", to: "/management/classes", icon: School },
     { label: "Subjects & Allocations", to: "/management/subjects", icon: BookOpen },
     { label: "Timetable", to: "/management/timetable", icon: CalendarDays },
+    { label: "AI Timetable Agent", to: "/management/ai-timetable", icon: Sparkles },
     { label: "Library Books & Stock", to: "/management/library", icon: BookMarked },
     { label: "Notices", to: "/management/notices", icon: Megaphone },
     { label: "Register Management Staff", to: "/management/register-teacher", icon: Users },
@@ -71,6 +73,7 @@ const NAVIGATION_CONFIG = {
     { label: "Class Sections", to: "/management/classes", icon: School },
     { label: "Subjects & Allocations", to: "/management/subjects", icon: BookOpen },
     { label: "Timetable", to: "/management/timetable", icon: CalendarDays },
+    { label: "AI Timetable Agent", to: "/management/ai-timetable", icon: Sparkles },
     { label: "Library Books & Stock", to: "/management/library", icon: BookMarked },
     { label: "Notices", to: "/management/notices", icon: Megaphone },
     { label: "Register Student", to: "/management/register-student", icon: GraduationCap },
@@ -201,6 +204,7 @@ export default function Sidebar({
 
       {/* Main Sidebar Aside */}
       <aside
+        
         id="app-sidebar"
         className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
           isOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"

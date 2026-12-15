@@ -289,3 +289,167 @@ class HierarchyManagementTests(TestCase):
         teacher_stud = next(s for s in res_marks.data["results"] if s["student_id"] == self.student_profile.id)
         self.assertTrue(len(teacher_stud["assignments"]) >= 1)
         self.assertEqual(teacher_stud["assignments"][0]["marks_obtained"], "95.00")
+
+
+class MailCacheAuthEnhancementTests(TestCase):
+    def setUp(self):
+        from Management.models import Subject
+        self.client = APIClient()
+        self.class_sec = ClassSection.objects.create(standard="9th Grade", section="B")
+        self.subject = Subject.objects.create(name="Physics", code="PHY09")
+
+        self.teacher_user = User.objects.create_user(
+            username="teach_mail",
+            email="teach_mail@school.edu",
+            password="OldPassword123!",
+            role="TEACHER",
+            is_active=True,
+        )
+        self.teacher_profile = TeacherProfile.objects.create(
+            user=self.teacher_user,
+            employee_id="TCH-M01",
+            joining_date="2026-01-01",
+        )
+        self.student_user = User.objects.create_user(
+            username="stud_mail",
+            email="stud_mail@school.edu",
+            password="OldPassword123!",
+            role="STUDENT",
+            is_active=True,
+        )
+        self.student_profile = StudentProfile.objects.create(
+            user=self.student_user,
+            admission_number="ADM-M01",
+            class_section=self.class_sec,
+            admission_date="2026-01-01",
+        )
+
+    def test_forgot_reset_and_change_password_send_emails(self):
+        from django.core import mail
+        from django.core.cache import cache
+
+        mail.outbox.clear()
+        res_forgot = self.client.post("/users/forgot-password/", {"email": "stud_mail@school.edu"})
+        self.assertEqual(res_forgot.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Reset your Drishya password", mail.outbox[0].subject)
+
+        otp = cache.get(f"drishya:pw_otp:{self.student_user.id}")
+        self.assertIsNotNone(otp)
+
+        res_reset = self.client.post("/users/reset-password/", {
+            "email": "stud_mail@school.edu",
+            "otp": otp,
+            "new_password": "NewStrongPassword#99",
+            "confirm_password": "NewStrongPassword#99",
+        })
+        self.assertEqual(res_reset.status_code, status.HTTP_200_OK)
+        self.student_user.refresh_from_db()
+        self.assertTrue(self.student_user.check_password("NewStrongPassword#99"))
+        self.assertEqual(len(mail.outbox), 2)
+
+        # Authenticated change password
+        self.client.force_authenticate(user=self.student_user)
+        res_bad = self.client.post("/users/change-password/", {
+            "current_password": "WrongPassword!",
+            "new_password": "AnotherPassword#101",
+            "confirm_password": "AnotherPassword#101",
+        })
+        self.assertEqual(res_bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+        res_change = self.client.post("/users/change-password/", {
+            "current_password": "NewStrongPassword#99",
+            "new_password": "AnotherPassword#101",
+            "confirm_password": "AnotherPassword#101",
+        })
+        self.assertEqual(res_change.status_code, status.HTTP_200_OK)
+        self.student_user.refresh_from_db()
+        self.assertTrue(self.student_user.check_password("AnotherPassword#101"))
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_assignment_upload_and_test_started_send_emails(self):
+        from datetime import timedelta, time
+        from django.core import mail
+        from django.utils import timezone
+        from Teacher.models import Assignment
+        from Examinations.models import Test
+
+        mail.outbox.clear()
+        future_due = timezone.now() + timedelta(days=2)
+
+        assignment = Assignment.objects.create(
+            title="Optics Worksheet",
+            description="Complete questions 1-5",
+            teacher=self.teacher_profile,
+            class_section=self.class_sec,
+            subject=self.subject,
+            due_date=future_due,
+        )
+
+        # Student uploads assignment -> emails both student and teacher
+        self.client.force_authenticate(user=self.student_user)
+        res_sub = self.client.post("/student/assignments/upload/", {
+            "assignment": assignment.id,
+            "notes": "Attached PDF",
+        })
+        self.assertEqual(res_sub.status_code, status.HTTP_201_CREATED)
+        subjects = [m.subject for m in mail.outbox]
+        self.assertTrue(any("Assignment Uploaded: Optics Worksheet" in s for s in subjects))
+        self.assertTrue(any("New Assignment Submission: Optics Worksheet" in s for s in subjects))
+
+        mail.outbox.clear()
+        today = timezone.now().date()
+        end_dt = timezone.now() + timedelta(hours=2)
+        test = Test.objects.create(
+            title="Optics Quiz",
+            class_section=self.class_sec,
+            subject=self.subject,
+            teacher=self.teacher_profile,
+            test_date=today,
+            start_time=time(0, 0),
+            end_time=end_dt.time(),
+            duration_minutes=30,
+            status="PUBLISHED",
+        )
+        res_start = self.client.post(f"/tests/{test.id}/attempts/")
+        self.assertEqual(res_start.status_code, status.HTTP_200_OK)
+        test_subjects = [m.subject for m in mail.outbox]
+        self.assertTrue(any("Test Started: Optics Quiz" in s for s in test_subjects))
+
+    def test_oauth_providers_and_google_verification(self):
+        import json
+        from unittest.mock import patch, MagicMock
+        from django.test import override_settings
+
+        res_prov = self.client.get("/users/auth/providers/")
+        self.assertEqual(res_prov.status_code, status.HTTP_200_OK)
+        self.assertIn("google_enabled", res_prov.data)
+        self.assertIn("github_enabled", res_prov.data)
+
+        # Without config -> 503
+        res_unconf = self.client.post("/users/auth/google/", {"credential": "abc"})
+        self.assertEqual(res_unconf.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        # With GOOGLE_CLIENT_ID configured and mocked Google tokeninfo response
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps({
+            "aud": "test-google-client-id",
+            "email": "stud_mail@school.edu",
+            "email_verified": "true",
+        }).encode("utf-8")
+        mock_resp.__enter__.return_value = mock_resp
+
+        with override_settings(GOOGLE_CLIENT_ID="test-google-client-id"):
+            with patch("urllib.request.urlopen", return_value=mock_resp):
+                res_ok = self.client.post("/users/auth/google/", {"credential": "valid-id-token"})
+                self.assertEqual(res_ok.status_code, status.HTTP_200_OK)
+                self.assertIn("access", res_ok.data)
+                self.assertEqual(res_ok.data["username"], "stud_mail")
+
+    def test_dashboard_stats_caching_and_vary_header(self):
+        res1 = self.client.get("/management/stats/")
+        self.assertEqual(res1.status_code, status.HTTP_200_OK)
+        self.assertIn("Vary", res1.headers)
+        res2 = self.client.get("/management/stats/")
+        self.assertEqual(res2.status_code, status.HTTP_200_OK)
+        self.assertEqual(res1.data, res2.data)

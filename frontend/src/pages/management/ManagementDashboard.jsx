@@ -55,7 +55,7 @@ import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import ThemeToggle from "../../components/ThemeToggle";
 import DashboardFooter from "../../components/DashboardFooter";
-import Background3D from "../../components/bg";
+import Background3D from "../../components/BannerBg";
 
 const ENDPOINTS = {
   classes: "/management/class-sections/",
@@ -730,7 +730,7 @@ export default function ManagementDashboard() {
             <Background3D
               color="#5b8cff"
               accent="#a855f7"
-              intensity={0.85}
+              intensity={2.5}
               className="z-0"
             />
             <div

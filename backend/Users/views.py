@@ -1,4 +1,11 @@
 
+import json
+import secrets
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
@@ -15,6 +22,7 @@ from .serializers import (
     CustomTokenObtainPairSerializer,
     ForgotPasswordSerializer,
     ResetPasswordSerializer,
+    ChangePasswordSerializer,
 )
 from Management.serializers import (
     TimetableSerializer,
@@ -23,9 +31,10 @@ from Management.serializers import (
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import (
     urlsafe_base64_encode,
@@ -33,6 +42,8 @@ from django.utils.http import (
 )
 
 from Management.models import Timetable, Notice
+from Drishya.cache_utils import cache_get_or_set
+from .tasks import dispatch_email
 
 
 User = get_user_model()
@@ -50,65 +61,80 @@ class CommonTimetableView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        timetable = Timetable.objects.select_related(
-            "class_section",
-            "subject",
-            "teacher__user"
-        ).all()
-
-        # Filter by class section ID
         class_id = request.query_params.get("class_section") or request.query_params.get("class")
-        if class_id:
-            timetable = timetable.filter(class_section_id=class_id)
-
-        # Filter by class standard
         standard = request.query_params.get("standard")
-        if standard:
-            timetable = timetable.filter(
-                class_section__standard=standard
-            )
-
-        # Filter by section
         section = request.query_params.get("section")
-        if section:
-            timetable = timetable.filter(
-                class_section__section=section
-            )
-
-        # Filter by day
         day = request.query_params.get("day")
-        if day and day.upper() != "ALL":
-            timetable = timetable.filter(day=day.upper())
 
-        serializer = TimetableSerializer(
-            timetable,
-            many=True
+        def build():
+            timetable = Timetable.objects.select_related(
+                "class_section",
+                "subject",
+                "teacher__user"
+            ).all()
+
+            if class_id:
+                timetable = timetable.filter(class_section_id=class_id)
+            if standard:
+                timetable = timetable.filter(class_section__standard=standard)
+            if section:
+                timetable = timetable.filter(class_section__section=section)
+            if day and day.upper() != "ALL":
+                timetable = timetable.filter(day=day.upper())
+
+            return TimetableSerializer(timetable, many=True).data
+
+        data, _hit = cache_get_or_set(
+            "timetable",
+            [class_id or "", standard or "", section or "", (day or "").upper()],
+            build,
+            timeout=120,
         )
-
-        return Response(serializer.data)
+        return Response(data)
 
 
 class CommonNoticeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        notices = Notice.objects.select_related(
-            "created_by__user"
-        ).filter(is_active=True).order_by("-created_at")
-
-        # Filter by date
         notice_date = request.query_params.get("date")
-        if notice_date:
-            notices = notices.filter(
-                created_at__date=notice_date
-            )
 
-        serializer = NoticeSerializer(
-            notices,
-            many=True
+        def build():
+            notices = Notice.objects.select_related(
+                "created_by__user"
+            ).filter(is_active=True).order_by("-created_at")
+
+            if notice_date:
+                notices = notices.filter(created_at__date=notice_date)
+
+            return NoticeSerializer(notices, many=True).data
+
+        data, _hit = cache_get_or_set(
+            "notices",
+            [notice_date or ""],
+            build,
+            timeout=120,
         )
+        return Response(data)
 
-        return Response(serializer.data)
+
+def _otp_cache_key(user_id: int) -> str:
+    return f"drishya:pw_otp:{user_id}"
+
+
+def _issue_jwt_for_user(user) -> dict:
+    refresh = CustomTokenObtainPairSerializer.get_token(user)
+    payload = {
+        "refresh": str(refresh),
+        "access": str(refresh.access_token),
+        "username": user.username,
+        "role": user.role,
+    }
+    if user.role == "MANAGEMENT" and hasattr(user, "management_profile"):
+        payload["management_level"] = user.management_profile.management_level
+    elif user.role == "PRINCIPAL":
+        payload["management_level"] = "HEAD"
+    return payload
 
 
 class ForgotPasswordView(APIView):
@@ -119,43 +145,43 @@ class ForgotPasswordView(APIView):
         serializer = ForgotPasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        email = serializer.validated_data["email"].strip()
+        lookup = serializer.validated_data["lookup"]
 
-        # Avoid revealing whether an email exists.
         users = User.objects.filter(
-            email__iexact=email,
+            Q(email__iexact=lookup) | Q(username__iexact=lookup),
             is_active=True,
-        )
+        ).exclude(email="")
 
-        # Email should identify exactly one account.
         if users.count() == 1:
             user = users.first()
-
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = default_token_generator.make_token(user)
+            otp = f"{secrets.randbelow(900000) + 100000}"
+            cache.set(_otp_cache_key(user.pk), otp, timeout=settings.PASSWORD_RESET_TIMEOUT)
 
             reset_link = (
                 f"{settings.FRONTEND_URL}/reset-password"
                 f"?uid={uid}&token={token}"
             )
 
-            send_mail(
+            dispatch_email(
                 subject="Reset your Drishya password",
-                message=(
-                    "We received a request to reset your password.\n\n"
-                    f"Open this link to continue:\n{reset_link}\n\n"
-                    "If you did not request this, ignore this email."
-                ),
-                from_email=settings.DEFAULT_FROM_EMAIL,
+                body_lines=[
+                    f"Hello {user.get_full_name() or user.username},",
+                    "We received a request to reset your Drishya account password.",
+                    f"Your 6-digit verification code (valid for 10 minutes): {otp}",
+                    f"Or open this secure reset link: {reset_link}",
+                    "If you did not request this, you can safely ignore this email.",
+                ],
                 recipient_list=[user.email],
-                fail_silently=False,
+                badge="Account Security",
             )
 
         return Response(
             {
                 "message": (
-                    "If an eligible account exists for this email, "
-                    "a password reset link has been sent."
+                    "If an eligible account exists for this email or username, "
+                    "a password reset link and 6-digit verification code have been sent."
                 )
             },
             status=status.HTTP_200_OK,
@@ -171,30 +197,275 @@ class ResetPasswordView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        try:
-            uid = force_str(urlsafe_base64_decode(data["uid"]))
-            user = User.objects.get(pk=uid, is_active=True)
-        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
-            return Response(
-                {"message": "Invalid or expired reset link."},
-                status=status.HTTP_400_BAD_REQUEST,
+        user = None
+        uid_val = (data.get("uid") or "").strip()
+        token_val = (data.get("token") or "").strip()
+        email_or_user = (data.get("email") or "").strip()
+        otp_val = (data.get("otp") or "").strip()
+
+        if uid_val and token_val:
+            try:
+                uid = force_str(urlsafe_base64_decode(uid_val))
+                candidate = User.objects.get(pk=uid, is_active=True)
+            except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+                return Response(
+                    {"message": "Invalid or expired reset link."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if not default_token_generator.check_token(candidate, token_val):
+                return Response(
+                    {"message": "Invalid or expired reset link."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user = candidate
+        else:
+            users = User.objects.filter(
+                Q(email__iexact=email_or_user) | Q(username__iexact=email_or_user),
+                is_active=True,
+            )
+            candidate = users.first() if users.count() == 1 else None
+            cached_otp = cache.get(_otp_cache_key(candidate.pk)) if candidate else None
+            if not candidate or not cached_otp or not secrets.compare_digest(str(cached_otp), otp_val):
+                return Response(
+                    {"message": "Invalid or expired verification code."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user = candidate
+            cache.delete(_otp_cache_key(user.pk))
+
+        user.set_password(data["new_password"])
+        user.save(update_fields=["password"])
+
+        if user.email:
+            dispatch_email(
+                subject="Your Drishya password was reset",
+                body_lines=[
+                    f"Hello {user.get_full_name() or user.username},",
+                    "Your Drishya account password has been reset successfully.",
+                    "If you did not perform this change, please contact administration immediately.",
+                ],
+                recipient_list=[user.email],
+                badge="Account Security",
             )
 
-        token = data["token"]
+        return Response(
+            {"message": "Password reset successful. Please log in."},
+            status=status.HTTP_200_OK,
+        )
 
-        if not default_token_generator.check_token(user, token):
+
+class ChangePasswordView(APIView):
+    """POST /users/change-password/ -> Authenticated user changes own password & receives mail."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        user = request.user
+        if not user.check_password(data["current_password"]):
             return Response(
-                {"message": "Invalid or expired reset link."},
+                {"current_password": ["Current password is incorrect."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         user.set_password(data["new_password"])
         user.save(update_fields=["password"])
 
+        if user.email:
+            dispatch_email(
+                subject="Password Changed - Drishya SMS",
+                body_lines=[
+                    f"Hello {user.get_full_name() or user.username},",
+                    "Your Drishya account password was updated from your profile settings.",
+                    "If you did not perform this change, contact campus administration immediately.",
+                ],
+                recipient_list=[user.email],
+                badge="Account Security",
+            )
+
         return Response(
-            {"message": "Password reset successful. Please log in."},
+            {"message": "Password updated successfully."},
             status=status.HTTP_200_OK,
         )
+
+
+class AuthProvidersView(APIView):
+    """GET /users/auth/providers/ -> Reports configured OAuth providers to Login UI."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({
+            "google_enabled": bool(getattr(settings, "GOOGLE_CLIENT_ID", "")),
+            "google_client_id": getattr(settings, "GOOGLE_CLIENT_ID", ""),
+            "github_enabled": bool(
+                getattr(settings, "GITHUB_CLIENT_ID", "")
+                and getattr(settings, "GITHUB_CLIENT_SECRET", "")
+            ),
+            "github_client_id": getattr(settings, "GITHUB_CLIENT_ID", ""),
+        })
+
+
+class GoogleOAuthLoginView(APIView):
+    """
+    POST /users/auth/google/
+    Accepts { credential } (ID token) or { access_token } verified with Google OAuth APIs.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        client_id = getattr(settings, "GOOGLE_CLIENT_ID", "")
+        if not client_id:
+            return Response(
+                {"detail": "Google Sign-In is not configured on the server (missing GOOGLE_CLIENT_ID)."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        id_token = (request.data.get("credential") or request.data.get("id_token") or "").strip()
+        access_token = (request.data.get("access_token") or "").strip()
+        if not id_token and not access_token:
+            return Response(
+                {"detail": "Google credential or access_token is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            if id_token:
+                url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": id_token})
+                req = urllib.request.Request(url, method="GET")
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    info = json.loads(resp.read().decode("utf-8"))
+                if info.get("aud") != client_id:
+                    return Response({"detail": "Google token audience mismatch."}, status=status.HTTP_401_UNAUTHORIZED)
+            else:
+                ti_url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"access_token": access_token})
+                with urllib.request.urlopen(urllib.request.Request(ti_url), timeout=8) as resp:
+                    ti_info = json.loads(resp.read().decode("utf-8"))
+                if ti_info.get("aud") != client_id:
+                    return Response({"detail": "Google access token audience mismatch."}, status=status.HTTP_401_UNAUTHORIZED)
+                ui_req = urllib.request.Request(
+                    "https://www.googleapis.com/oauth2/v3/userinfo",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                )
+                with urllib.request.urlopen(ui_req, timeout=8) as resp:
+                    info = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, ValueError, KeyError):
+            return Response({"detail": "Unable to verify Google token."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        email = (info.get("email") or "").strip().lower()
+        email_verified = info.get("email_verified") in (True, "true", "True")
+        if not email or not email_verified:
+            return Response({"detail": "Google account does not have a verified email."}, status=status.HTTP_400_BAD_REQUEST)
+
+        users = User.objects.filter(email__iexact=email, is_active=True)
+        if users.count() != 1:
+            return Response(
+                {"detail": f"No unique active Drishya account matches email '{email}'. Contact administration."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        user = users.first()
+        dispatch_email(
+            subject="New Sign-In via Google - Drishya SMS",
+            body_lines=[
+                f"Hello {user.get_full_name() or user.username},",
+                "You successfully signed in to Drishya using Google OAuth.",
+            ],
+            recipient_list=[user.email],
+            badge="Account Sign-In",
+        )
+        return Response(_issue_jwt_for_user(user), status=status.HTTP_200_OK)
+
+
+class GitHubOAuthLoginView(APIView):
+    """
+    POST /users/auth/github/
+    Accepts { code, redirect_uri } and exchanges it with GitHub OAuth APIs.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        client_id = getattr(settings, "GITHUB_CLIENT_ID", "")
+        client_secret = getattr(settings, "GITHUB_CLIENT_SECRET", "")
+        if not client_id or not client_secret:
+            return Response(
+                {"detail": "GitHub Sign-In is not configured on the server (missing GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET)."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        code = (request.data.get("code") or "").strip()
+        redirect_uri = (request.data.get("redirect_uri") or "").strip()
+        if not code:
+            return Response({"detail": "GitHub OAuth code is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        token_payload = {"client_id": client_id, "client_secret": client_secret, "code": code}
+        if redirect_uri:
+            token_payload["redirect_uri"] = redirect_uri
+
+        try:
+            req = urllib.request.Request(
+                "https://github.com/login/oauth/access_token",
+                data=urllib.parse.urlencode(token_payload).encode("utf-8"),
+                headers={"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                token_data = json.loads(resp.read().decode("utf-8"))
+
+            gh_token = token_data.get("access_token")
+            if not gh_token:
+                return Response({"detail": "Invalid or expired GitHub authorization code."}, status=status.HTTP_401_UNAUTHORIZED)
+
+            emails_req = urllib.request.Request(
+                "https://api.github.com/user/emails",
+                headers={
+                    "Authorization": f"Bearer {gh_token}",
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "Drishya-SMS",
+                },
+            )
+            with urllib.request.urlopen(emails_req, timeout=8) as resp:
+                emails_data = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, ValueError, KeyError):
+            return Response({"detail": "Unable to complete GitHub OAuth verification."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        verified_emails = [
+            e.get("email", "").strip().lower()
+            for e in (emails_data or [])
+            if isinstance(e, dict) and e.get("verified")
+        ]
+        primary_emails = [
+            e.get("email", "").strip().lower()
+            for e in (emails_data or [])
+            if isinstance(e, dict) and e.get("verified") and e.get("primary")
+        ]
+        email = (primary_emails or verified_emails or [""])[0]
+        if not email:
+            return Response({"detail": "GitHub account has no verified email address."}, status=status.HTTP_400_BAD_REQUEST)
+
+        users = User.objects.filter(email__iexact=email, is_active=True)
+        if users.count() != 1:
+            return Response(
+                {"detail": f"No unique active Drishya account matches email '{email}'. Contact administration."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        user = users.first()
+        dispatch_email(
+            subject="New Sign-In via GitHub - Drishya SMS",
+            body_lines=[
+                f"Hello {user.get_full_name() or user.username},",
+                "You successfully signed in to Drishya using GitHub OAuth.",
+            ],
+            recipient_list=[user.email],
+            badge="Account Sign-In",
+        )
+        return Response(_issue_jwt_for_user(user), status=status.HTTP_200_OK)
 
 
 class UserProfileView(APIView):

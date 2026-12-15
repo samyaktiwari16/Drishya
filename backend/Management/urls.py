@@ -14,6 +14,11 @@ from .views import (
     TeacherClassSubjectDetailView,
     TimetableListCreateView,
     TimetableDetailView,
+    AITimetableContextView,
+    AITimetableParseView,
+    AITimetableGenerateView,
+    AITimetableEditView,
+    AITimetablePublishView,
     TeacherListView,
     TeacherAssignSubjectsView,
     TeacherAssignClassesView,
@@ -157,6 +162,32 @@ urlpatterns = [
         "timetable/<int:pk>/",
         TimetableDetailView.as_view(),
         name="timetable-detail"
+    ),
+
+    path(
+        "timetable/ai/context/",
+        AITimetableContextView.as_view(),
+        name="ai-timetable-context"
+    ),
+    path(
+        "timetable/ai/parse/",
+        AITimetableParseView.as_view(),
+        name="ai-timetable-parse"
+    ),
+    path(
+        "timetable/ai/generate/",
+        AITimetableGenerateView.as_view(),
+        name="ai-timetable-generate"
+    ),
+    path(
+        "timetable/ai/edit/",
+        AITimetableEditView.as_view(),
+        name="ai-timetable-edit"
+    ),
+    path(
+        "timetable/ai/publish/",
+        AITimetablePublishView.as_view(),
+        name="ai-timetable-publish"
     ),
 
     path(

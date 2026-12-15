@@ -37,12 +37,24 @@ class CustomTokenObtainPairSerializer(
 
 
 class ForgotPasswordSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    email = serializers.CharField(required=False, allow_blank=True)
+    identifier = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        raw = (attrs.get("identifier") or attrs.get("email") or "").strip()
+        if not raw:
+            raise serializers.ValidationError({
+                "email": "Please provide your registered email or username."
+            })
+        attrs["lookup"] = raw
+        return attrs
 
 
 class ResetPasswordSerializer(serializers.Serializer):
-    uid = serializers.CharField()
-    token = serializers.CharField()
+    uid = serializers.CharField(required=False, allow_blank=True)
+    token = serializers.CharField(required=False, allow_blank=True)
+    email = serializers.CharField(required=False, allow_blank=True)
+    otp = serializers.CharField(required=False, allow_blank=True)
     new_password = serializers.CharField(
         write_only=True,
         trim_whitespace=False,
@@ -53,6 +65,13 @@ class ResetPasswordSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs):
+        has_link = bool((attrs.get("uid") or "").strip() and (attrs.get("token") or "").strip())
+        has_otp = bool((attrs.get("email") or "").strip() and (attrs.get("otp") or "").strip())
+        if not has_link and not has_otp:
+            raise serializers.ValidationError({
+                "detail": "Provide either reset link parameters (uid & token) or email/username with OTP."
+            })
+
         if attrs["new_password"] != attrs["confirm_password"]:
             raise serializers.ValidationError({
                 "confirm_password": "Passwords do not match."
@@ -65,4 +84,23 @@ class ResetPasswordSerializer(serializers.Serializer):
                 "new_password": list(exc.messages)
             })
 
+        return attrs
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({
+                "confirm_password": "New passwords do not match."
+            })
+        try:
+            validate_password(attrs["new_password"])
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({
+                "new_password": list(exc.messages)
+            })
         return attrs

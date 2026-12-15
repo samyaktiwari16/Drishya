@@ -52,7 +52,7 @@ import teacherIllustration from "../../assets/teacher_illustration.jpg";
 import Sidebar from "../../components/Sidebar";
 import ThemeToggle from "../../components/ThemeToggle";
 import DashboardFooter from "../../components/DashboardFooter";
-import ThreeLoginCanvas from "../../components/ThreeLoginCanvas";
+import Background3D from "../../components/BannerBg";
 
 const ENDPOINTS = {
   profile: "/teacher/myprofile/",
@@ -370,9 +370,8 @@ export default function TeacherDashboard() {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Navbar with Glassmorphic Blur Effect on Scroll */}
         <header
-          className={`sticky top-0 z-30 flex h-16 items-center justify-between px-4 sm:px-8 navbar-glass transition-all duration-300 ${
-            isScrolled ? "is-scrolled" : ""
-          }`}
+          className={`sticky top-0 z-30 flex h-16 items-center justify-between px-4 sm:px-8 navbar-glass transition-all duration-300 ${isScrolled ? "is-scrolled" : ""
+            }`}
         >
           <div className="flex items-center gap-3">
             <button
@@ -466,14 +465,13 @@ export default function TeacherDashboard() {
             </Link>
           </div>
         </header>
-
         {/* Dashboard Body */}
         <main className="flex-1 space-y-6 p-4 sm:p-8 max-w-7xl w-full mx-auto">
           {/* Teacher Hero Welcome Banner with GSAP Scroll-Triggered Fade Out & Parallax */}
           <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-950 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl shadow-slate-950/10 border border-slate-800">
             <div data-speed="-30" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
             <div data-speed="24" className="gsap-parallax absolute left-1/2 bottom-0 -mb-10 size-60 rounded-full bg-teal-500/15 blur-3xl pointer-events-none" />
-            <ThreeLoginCanvas intensity={0.6} />
+            <Background3D intensity={2.5} />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
                 {/* Small Illustration Image */}
@@ -555,20 +553,18 @@ export default function TeacherDashboard() {
           {/* DEDICATED CLASS TEACHER & SECTION BANNER */}
           <div
             data-offset="28"
-            className={`gsap-parallax-reveal rounded-2xl border p-5 shadow-xs transition-all ${
-              isClassTeacher
+            className={`gsap-parallax-reveal rounded-2xl border p-5 shadow-xs transition-all ${isClassTeacher
                 ? "border-amber-200/80 bg-linear-to-r from-amber-50/80 via-amber-50/40 to-white dark:border-amber-900/40 dark:from-amber-950/20 dark:via-slate-900 dark:to-slate-900"
                 : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
-            }`}
+              }`}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4">
                 <div
-                  className={`size-12 rounded-2xl flex items-center justify-center shrink-0 border ${
-                    isClassTeacher
+                  className={`size-12 rounded-2xl flex items-center justify-center shrink-0 border ${isClassTeacher
                       ? "bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800"
                       : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
-                  }`}
+                    }`}
                 >
                   {isClassTeacher ? <Crown size={24} /> : <School size={24} />}
                 </div>
@@ -579,11 +575,10 @@ export default function TeacherDashboard() {
                       {isClassTeacher ? `Class Teacher: ${classTeacherName}` : "Class Teacher Designation"}
                     </h2>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
-                        isClassTeacher
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${isClassTeacher
                           ? "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800"
                           : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400"
-                      }`}
+                        }`}
                     >
                       {isClassTeacher ? "Assigned Class Teacher" : "General Subject Teacher"}
                     </span>
@@ -990,7 +985,6 @@ export default function TeacherDashboard() {
               </div>
             </div>
           </div>
-
           {/* OPTION: CHECK STUDENT ACADEMIC RESULTS AND EVALUATION */}
           <div
             id="student-results-section"
@@ -1198,11 +1192,10 @@ export default function TeacherDashboard() {
                     setGradingRemarks(gradingStudent.marks[0].remarks ?? "");
                   }
                 }}
-                className={`py-2 text-xs font-bold rounded-xl border transition-all ${
-                  gradingType === "test"
+                className={`py-2 text-xs font-bold rounded-xl border transition-all ${gradingType === "test"
                     ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
                     : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                }`}
+                  }`}
               >
                 Classroom Test
               </button>
@@ -1216,11 +1209,10 @@ export default function TeacherDashboard() {
                     setGradingRemarks(gradingStudent.assignments[0].remarks ?? "");
                   }
                 }}
-                className={`py-2 text-xs font-bold rounded-xl border transition-all ${
-                  gradingType === "assignment"
+                className={`py-2 text-xs font-bold rounded-xl border transition-all ${gradingType === "assignment"
                     ? "bg-teal-600 text-white border-teal-600 shadow-xs"
                     : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                }`}
+                  }`}
               >
                 Assignment Task
               </button>

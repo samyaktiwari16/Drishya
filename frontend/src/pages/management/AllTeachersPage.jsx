@@ -23,6 +23,7 @@ import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import { LoadingSpinner } from "../../components/UIComponents";
 
+
 export default function AllTeachersPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -69,9 +70,8 @@ export default function AllTeachersPage() {
         const newStatus = res.data?.is_active;
         toast.success(
           res.data?.message ||
-            `Faculty ${teacher.first_name || teacher.username} is now ${
-              newStatus ? "active" : "inactive"
-            }.`
+          `Faculty ${teacher.first_name || teacher.username} is now ${newStatus ? "active" : "inactive"
+          }.`
         );
         setTeachers((prev) =>
           prev.map((t) =>
@@ -284,16 +284,14 @@ export default function AllTeachersPage() {
                         </div>
 
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            isAct
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${isAct
                               ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/60"
                               : "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200/60"
-                          }`}
+                            }`}
                         >
                           <span
-                            className={`size-1.5 rounded-full ${
-                              isAct ? "bg-emerald-500" : "bg-rose-500"
-                            }`}
+                            className={`size-1.5 rounded-full ${isAct ? "bg-emerald-500" : "bg-rose-500"
+                              }`}
                           />
                           {isAct ? "Active" : "Inactive"}
                         </span>
@@ -372,17 +370,16 @@ export default function AllTeachersPage() {
                           type="button"
                           onClick={() => handleToggleActive(teacher)}
                           disabled={togglingId === (teacher.user_id || teacher.id)}
-                          className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold border transition-colors cursor-pointer ${
-                            isAct
+                          className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold border transition-colors cursor-pointer ${isAct
                               ? "border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/40 dark:text-rose-400 dark:hover:bg-rose-950/40"
                               : "border-emerald-200 text-emerald-600 hover:bg-emerald-50 dark:border-emerald-900/40 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
-                          }`}
+                            }`}
                         >
                           {togglingId === (teacher.user_id || teacher.id)
                             ? "Saving..."
                             : isAct
-                            ? "Deactivate"
-                            : "Activate"}
+                              ? "Deactivate"
+                              : "Activate"}
                         </button>
                       )}
                     </div>

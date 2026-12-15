@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 from Management.models import ClassSection, Subject, TeacherClassSubject, Timetable
 from Student.models import StudentProfile
 from Teacher.models import TeacherProfile
+from Users.tasks import dispatch_email
 
 from .grading import grade_student_attempt
 from .models import (
@@ -333,6 +334,28 @@ class TestStatusUpdateView(APIView):
             performed_by=request.user,
             details={"previous_status": old_status, "new_status": new_status}
         )
+
+        if new_status in ("PUBLISHED", "ONGOING") and test.class_section_id:
+            student_emails = list(
+                StudentProfile.objects.filter(
+                    class_section_id=test.class_section_id,
+                    is_active=True,
+                    user__is_active=True,
+                )
+                .exclude(user__email="")
+                .values_list("user__email", flat=True)
+            )
+            if student_emails:
+                dispatch_email(
+                    subject=f"Test Live & Ready: {test.title}",
+                    body_lines=[
+                        f"Your examination '{test.title}' ({test.subject.name}) has been published and is now open.",
+                        f"Date: {test.test_date} | Window: {test.start_time} - {test.end_time}",
+                        f"Duration: {test.duration_minutes or 30} minutes",
+                    ],
+                    recipient_list=student_emails,
+                    badge="Test Notification",
+                )
 
         return Response({
             "message": f"Test {new_status.lower()} successfully.",
@@ -817,6 +840,29 @@ class StartOrResumeAttemptView(APIView):
                 status="IN_PROGRESS",
                 deadline=safe_deadline
             )
+            student_name = request.user.get_full_name() or request.user.username
+            if request.user.email:
+                dispatch_email(
+                    subject=f"Test Started: {test.title}",
+                    body_lines=[
+                        f"Hello {student_name},",
+                        f"You have started the test '{test.title}' ({test.subject.name}).",
+                        f"Duration: {test_duration} minutes.",
+                        f"Deadline: {safe_deadline.strftime('%Y-%m-%d %H:%M UTC')}",
+                    ],
+                    recipient_list=[request.user.email],
+                    badge="Test Started",
+                )
+            teacher_email = getattr(getattr(test.teacher, "user", None), "email", "")
+            if teacher_email:
+                dispatch_email(
+                    subject=f"Student Started Test: {test.title}",
+                    body_lines=[
+                        f"{student_name} has started attempting '{test.title}'.",
+                    ],
+                    recipient_list=[teacher_email],
+                    badge="Test Activity",
+                )
 
         serializer = StudentTestTakeSerializer(
             test,

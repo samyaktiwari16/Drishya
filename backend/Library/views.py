@@ -26,6 +26,7 @@ from .permissions import (
     IsLibrarianOrManagementOrPrincipal,
 )
 from Student.models import StudentProfile
+from Drishya.cache_utils import cache_get_or_set, bump_cache_version
 
 
 def paginate(queryset, request, page_size=20):
@@ -99,17 +100,31 @@ class BookListCreateView(APIView):
         # Sorting
         sort_by = request.query_params.get("sort", "title")
         valid_sorts = ["title", "-title", "author", "-author", "created_at", "-created_at", "available_copies", "-available_copies"]
-        if sort_by in valid_sorts:
-            books = books.order_by(sort_by)
+        if sort_by not in valid_sorts:
+            sort_by = "title"
+        books = books.order_by(sort_by)
 
-        items, meta = paginate(books, request)
-        serializer = BookListSerializer(items, many=True, context={"request": request})
-        return Response({**meta, "results": serializer.data})
+        page_q = request.query_params.get("page", "1")
+        size_q = request.query_params.get("page_size", "20")
+        cache_parts = [
+            search, category, available, active, sort_by, page_q, size_q,
+            request.user.role in ("LIBRARIAN", "MANAGEMENT", "PRINCIPAL"),
+            request.build_absolute_uri("/"),
+        ]
+
+        def build():
+            items, meta = paginate(books, request)
+            serializer = BookListSerializer(items, many=True, context={"request": request})
+            return {**meta, "results": serializer.data}
+
+        payload, _hit = cache_get_or_set("library_books", cache_parts, build, timeout=90)
+        return Response(payload)
 
     def post(self, request):
         serializer = BookSerializer(data=request.data, context={"request": request})
         if serializer.is_valid():
             serializer.save()
+            bump_cache_version("library_books")
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -146,6 +161,7 @@ class BookDetailView(APIView):
         serializer = BookSerializer(book, data=request.data, partial=True, context={"request": request})
         if serializer.is_valid():
             serializer.save()
+            bump_cache_version("library_books")
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -159,14 +175,18 @@ class BookCategoriesView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        cats = (
-            Book.objects.filter(is_active=True)
-            .exclude(category="")
-            .values_list("category", flat=True)
-            .distinct()
-            .order_by("category")
-        )
-        return Response({"categories": list(cats)})
+        def build():
+            cats = (
+                Book.objects.filter(is_active=True)
+                .exclude(category="")
+                .values_list("category", flat=True)
+                .distinct()
+                .order_by("category")
+            )
+            return {"categories": list(cats)}
+
+        payload, _hit = cache_get_or_set("library_books", ["categories"], build, timeout=180)
+        return Response(payload)
 
 
 # ─────────────────────────────────────────────
@@ -226,6 +246,7 @@ class IssueBookView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
+        bump_cache_version("library_books")
         out = BookIssueSerializer(issue, context={"request": request})
         return Response(out.data, status=status.HTTP_201_CREATED)
 
@@ -272,6 +293,8 @@ class ReturnBookView(APIView):
                 {"detail": f"Failed to return book: {str(exc)}"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+        bump_cache_version("library_books")
 
         out = BookIssueSerializer(issue, context={"request": request})
         return Response(out.data)
@@ -485,6 +508,7 @@ class LibraryPolicyView(APIView):
         serializer = LibraryPolicySerializer(policy, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
+            bump_cache_version("library_books")
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

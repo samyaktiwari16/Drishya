@@ -22,6 +22,9 @@ import {
   UserCheck,
   UserX,
   ArrowLeft,
+  KeyRound,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmWithToast } from "../../services/confirmToast";
@@ -41,7 +44,16 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
-  const [activeTab, setActiveTab] = useState(isManagingTarget ? "edit" : "overview"); // 'overview' | 'edit'
+  const [activeTab, setActiveTab] = useState(isManagingTarget ? "edit" : "overview"); // 'overview' | 'edit' | 'security'
+
+  // Change Password State
+  const [pwForm, setPwForm] = useState({
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  });
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [showPw, setShowPw] = useState({ current: false, next: false, confirm: false });
 
   const [profile, setProfile] = useState(null);
   const [editForm, setEditForm] = useState({
@@ -202,6 +214,32 @@ export default function ProfilePage() {
     }
   };
 
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (pwForm.new_password !== pwForm.confirm_password) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await api.post("/users/change-password/", pwForm);
+      toast.success(res.data?.message || "Password changed! A security alert has been emailed.");
+      setPwForm({ current_password: "", new_password: "", confirm_password: "" });
+      setActiveTab("overview");
+    } catch (err) {
+      const errData = err.response?.data || {};
+      const msg =
+        errData.current_password?.[0] ||
+        errData.new_password?.[0] ||
+        errData.confirm_password?.[0] ||
+        errData.detail ||
+        "Failed to change password.";
+      toast.error(msg);
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   const role = profile?.role || currentRole;
   const displayName = profile?.full_name || [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || profile?.username || "User";
   const idNumber = profile?.employee_id || profile?.admission_number || "ID-2026";
@@ -326,6 +364,21 @@ export default function ProfilePage() {
                       >
                         Overview
                       </button>
+
+                      {!isManagingTarget && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("security")}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                            activeTab === "security"
+                              ? "bg-emerald-600 text-white shadow-xs"
+                              : "border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300"
+                          }`}
+                        >
+                          <KeyRound size={13} />
+                          <span>Change Password</span>
+                        </button>
+                      )}
 
                       {isManagingTarget && (
                         <button
@@ -767,7 +820,22 @@ export default function ProfilePage() {
                         >
                           {isManagingTarget ? "Cancel" : "Back to Overview"}
                         </button>
-                        {isManagingTarget && (
+                        {!isManagingTarget && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("security")}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                            activeTab === "security"
+                              ? "bg-emerald-600 text-white shadow-xs"
+                              : "border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300"
+                          }`}
+                        >
+                          <KeyRound size={13} />
+                          <span>Change Password</span>
+                        </button>
+                      )}
+
+                      {isManagingTarget && (
                           <button
                             type="submit"
                             disabled={isSaving}
@@ -778,6 +846,116 @@ export default function ProfilePage() {
                           </button>
                         )}
                       </div>
+                    </div>
+                  </form>
+                </Card>
+              )}
+
+              {activeTab === "security" && !isManagingTarget && (
+                <Card>
+                  <div className="mb-5 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+                    <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                      <KeyRound size={18} />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        Change Account Password
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Update your login password and receive an automatic confirmation email.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleChangePassword} className="max-w-md space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Current Password *
+                      </label>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showPw.current ? "text" : "password"}
+                          required
+                          autoComplete="current-password"
+                          value={pwForm.current_password}
+                          onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
+                          placeholder="Enter current password"
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 pr-10 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPw((p) => ({ ...p, current: !p.current }))}
+                          className="absolute right-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                        >
+                          {showPw.current ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        New Password *
+                      </label>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showPw.next ? "text" : "password"}
+                          required
+                          autoComplete="new-password"
+                          value={pwForm.new_password}
+                          onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })}
+                          placeholder="Minimum 8 characters"
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 pr-10 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPw((p) => ({ ...p, next: !p.next }))}
+                          className="absolute right-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                        >
+                          {showPw.next ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Confirm New Password *
+                      </label>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showPw.confirm ? "text" : "password"}
+                          required
+                          autoComplete="new-password"
+                          value={pwForm.confirm_password}
+                          onChange={(e) => setPwForm({ ...pwForm, confirm_password: e.target.value })}
+                          placeholder="Re-enter new password"
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 pr-10 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPw((p) => ({ ...p, confirm: !p.confirm }))}
+                          className="absolute right-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                        >
+                          {showPw.confirm ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-2">
+                      <button
+                        type="submit"
+                        disabled={savingPassword}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-600/25 hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Lock size={14} />
+                        <span>{savingPassword ? "Updating..." : "Update Password"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("overview")}
+                        className="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        Cancel
+                      </button>
                     </div>
                   </form>
                 </Card>
