@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   X,
   Calendar,
@@ -27,17 +27,7 @@ export default function StudentAttendanceDetailModal({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  useEffect(() => {
-    if (isOpen && studentId) {
-      loadHistory();
-    } else {
-      setData(null);
-      setDateFrom("");
-      setDateTo("");
-    }
-  }, [isOpen, studentId]);
-
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async () => {
     setLoading(true);
     try {
       const params = {};
@@ -50,7 +40,7 @@ export default function StudentAttendanceDetailModal({
       } else if (role === "TEACHER") {
         res = await attendanceApi.getTeacherStudentHistory(studentId, params);
       } else {
-        res = await attendanceApi.getStudentHistory(studentId, params);
+        res = await attendanceApi.getManagementStudentHistory(studentId, params);
       }
       setData(res.data);
     } catch (err) {
@@ -58,7 +48,17 @@ export default function StudentAttendanceDetailModal({
     } finally {
       setLoading(false);
     }
-  };
+  }, [dateFrom, dateTo, role, studentId]);
+
+  useEffect(() => {
+    if (isOpen && studentId) {
+      loadHistory();
+    } else {
+      setData(null);
+      setDateFrom("");
+      setDateTo("");
+    }
+  }, [isOpen, studentId, loadHistory]);
 
   if (!isOpen) return null;
 

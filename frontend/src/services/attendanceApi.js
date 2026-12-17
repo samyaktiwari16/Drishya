@@ -18,7 +18,7 @@ export const attendanceApi = {
   getSummary: (params = {}) => api.get(`${BASE}/management/summary/`, { params }),
   getReports: (params = {}) => api.get(`${BASE}/management/reports/`, { params }),
   getStudents: (params = {}) => api.get(`${BASE}/management/students/`, { params }),
-  getStudentHistory: (studentId, params = {}) =>
+  getManagementStudentHistory: (studentId, params = {}) =>
     api.get(`${BASE}/management/students/${studentId}/history/`, { params }),
 
   getSessions: (params = {}) => api.get(`${BASE}/management/sessions/`, { params }),

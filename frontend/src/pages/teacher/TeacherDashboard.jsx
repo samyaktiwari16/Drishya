@@ -47,12 +47,18 @@ import Modal from "../../components/Modal";
 
 import api from "../../services/api";
 import examinationsApi from "../../services/examinationsApi";
+import {
+  fetchNotices,
+  getUnreadNoticeCount,
+  subscribeNoticesRead,
+} from "../../services/noticesApi";
 import StudentAnswerInspectionModal from "../../components/StudentAnswerInspectionModal";
 import teacherIllustration from "../../assets/teacher_illustration.jpg";
 import Sidebar from "../../components/Sidebar";
 import ThemeToggle from "../../components/ThemeToggle";
 import DashboardFooter from "../../components/DashboardFooter";
 import Background3D from "../../components/BannerBg";
+import { SectionDivider } from "../../components/UIComponents";
 
 const ENDPOINTS = {
   profile: "/teacher/myprofile/",
@@ -111,6 +117,9 @@ export default function TeacherDashboard() {
 
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState({});
+  const [, setNoticeReadTick] = useState(0);
+
+  useEffect(() => subscribeNoticesRead(() => setNoticeReadTick((t) => t + 1)), []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const pageRef = useRef(null);
@@ -273,7 +282,7 @@ export default function TeacherDashboard() {
 
     const entries = Object.entries(ENDPOINTS);
     const results = await Promise.allSettled(
-      entries.map(([, url]) => api.get(url))
+      entries.map(([key, url]) => (key === "notices" ? fetchNotices(url) : api.get(url)))
     );
 
     const nextData = {
@@ -325,6 +334,7 @@ export default function TeacherDashboard() {
     sessionStorage.getItem("role") ||
     ""
   ).toUpperCase();
+  const unreadNoticesCount = getUnreadNoticeCount(data.notices);
   const isPrincipal =
     storedRole === "PRINCIPAL" ||
     storedRole === "MANAGEMENT" ||
@@ -429,12 +439,12 @@ export default function TeacherDashboard() {
             <Link
               to="/notifications"
               className="relative rounded-xl border border-slate-200 dark:border-slate-800 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-              title="Notices"
+              title={unreadNoticesCount > 0 ? `${unreadNoticesCount} unread notices` : "Notices"}
             >
               <Bell size={18} />
-              {data.notices.length > 0 && (
+              {unreadNoticesCount > 0 && (
                 <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white">
-                  {data.notices.length}
+                  {unreadNoticesCount}
                 </span>
               )}
             </Link>
@@ -549,6 +559,8 @@ export default function TeacherDashboard() {
               </div>
             </div>
           </div>
+
+          <SectionDivider />
 
           {/* DEDICATED CLASS TEACHER & SECTION BANNER */}
           <div
@@ -731,6 +743,8 @@ export default function TeacherDashboard() {
             </section>
           )}
 
+          <SectionDivider />
+
           {/* KPI METRIC STRIP - STAGGERED REVEAL */}
           <section aria-label="Faculty Metrics" className="gsap-stagger-group grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
             {/* KPI 1: TOTAL STUDENTS */}
@@ -862,6 +876,8 @@ export default function TeacherDashboard() {
             </div>
           </section>
 
+          <SectionDivider />
+
           {/* SUBJECTS & FACULTY PROFILE ROW */}
           <div className="gsap-stagger-group grid gap-6 lg:grid-cols-12">
             {/* My Assigned Subjects Card (7 cols) */}
@@ -985,6 +1001,9 @@ export default function TeacherDashboard() {
               </div>
             </div>
           </div>
+
+          <SectionDivider />
+
           {/* OPTION: CHECK STUDENT ACADEMIC RESULTS AND EVALUATION */}
           <div
             id="student-results-section"
@@ -1038,6 +1057,8 @@ export default function TeacherDashboard() {
             </div>
           </div>
 
+          <SectionDivider />
+
           {/* ASSIGNMENTS & NOTICES ROW */}
           <div className="gsap-stagger-group grid gap-6 lg:grid-cols-12">
             {/* Assignments Hub (6 cols) */}
@@ -1085,7 +1106,7 @@ export default function TeacherDashboard() {
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
                             <span>Due: {assign.due_date || "Open"}</span>
                             <span>•</span>
-                            <span className="text-teal-700 dark:text-teal-400 font-medium">Submissions: {assign.submissions_count ?? 0}</span>
+                            <span className="text-teal-700 dark:text-teal-400 font-medium">Submissions: {assign.submission_count ?? assign.submissions_count ?? 0}</span>
                           </p>
                         </div>
                         <span className="rounded-lg bg-teal-100 dark:bg-teal-950/80 text-teal-800 dark:text-teal-300 px-2 py-0.5 text-[10px] font-bold border border-teal-200/40 dark:border-teal-800">
@@ -1328,7 +1349,7 @@ export default function TeacherDashboard() {
         isOpen={inspectModalOpen && Boolean(inspectSubmissionDetail)}
         onClose={() => setInspectModalOpen(false)}
         submissionDetail={inspectSubmissionDetail}
-        readOnly={false}
+        readOnly={true}
       />
     </div>
   );

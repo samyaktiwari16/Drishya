@@ -25,9 +25,31 @@ export default function CreateNotice() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!form.title.trim() || !form.content.trim()) {
+      toast.error("Please provide both notice title and content.");
+      return;
+    }
     setLoading(true);
-
-  }
+    try {
+      await api.post("/management/notices/", {
+        title: form.title.trim(),
+        description: form.content.trim(),
+        is_active: true,
+      });
+      toast.success("Notice published successfully!");
+      setForm({ title: "", content: "" });
+      navigate("/management/notices");
+    } catch (err) {
+      const msg =
+        err.response?.data?.title?.[0] ||
+        err.response?.data?.description?.[0] ||
+        err.response?.data?.detail ||
+        "Failed to publish notice.";
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">

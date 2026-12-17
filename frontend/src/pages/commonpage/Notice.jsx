@@ -17,7 +17,11 @@ import {
   Maximize2,
   Sparkles,
 } from "lucide-react";
-import api from "../../services/api";
+import {
+  fetchNotices,
+  getLocalReadNoticeIds,
+  markNoticesAsRead,
+} from "../../services/noticesApi";
 import ThemeToggle from "../../components/ThemeToggle";
 import Sidebar from "../../components/Sidebar";
 
@@ -66,10 +70,15 @@ export default function NoticePage() {
       ? "/student/dashboard"
       : userRole === "TEACHER"
       ? "/teacher/dashboard"
+      : userRole === "PRINCIPAL"
+      ? "/principal/dashboard"
+      : userRole === "LIBRARIAN"
+      ? "/librarian/dashboard"
       : "/management/dashboard";
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notices, setNotices] = useState([]);
+  const [newlyReadIds, setNewlyReadIds] = useState(() => new Set());
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
   const [selectedNotice, setSelectedNotice] = useState(null);
@@ -97,17 +106,36 @@ export default function NoticePage() {
     setError("");
 
     try {
-      const response = await api.get(NOTICE_ENDPOINT);
-      setNotices(getItems(response));
+      const response = await fetchNotices(NOTICE_ENDPOINT);
+      const items = getItems(response);
+      const localRead = getLocalReadNoticeIds();
+      const unreadItems = items.filter(
+        (n) => !n.is_read && !localRead.has(Number(n.id))
+      );
+
+      if (unreadItems.length > 0) {
+        setNewlyReadIds(new Set(unreadItems.map((n) => Number(n.id))));
+      }
+
+      setNotices(items.map((n) => ({ ...n, is_read: true })));
+
+      if (items.length > 0 && isLoggedIn) {
+        markNoticesAsRead(
+          items.map((n) => n.id),
+          { markAll: true }
+        );
+      }
     } catch (err) {
       console.error("Failed to load notices:", err);
       setError(
-        "Unable to load notices. Please check your API endpoint and permissions."
+        err.response?.status === 429
+          ? "Too many requests right now. Please wait a moment and try again."
+          : "Unable to load notices. Please check your API endpoint and permissions."
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isLoggedIn]);
 
   useEffect(() => {
     loadNotices();
@@ -426,15 +454,22 @@ export default function NoticePage() {
                             </div>
                           </div>
 
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
-                              urgent
-                                ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
-                                : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
-                            }`}
-                          >
-                            {urgent ? "Urgent" : noticeCategory}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {newlyReadIds.has(Number(notice.id)) && (
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
+                                New
+                              </span>
+                            )}
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                                urgent
+                                  ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
+                                  : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                              }`}
+                            >
+                              {urgent ? "Urgent" : noticeCategory}
+                            </span>
+                          </div>
                         </div>
 
                         <p className="mb-5 whitespace-pre-wrap break-words text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300 [overflow-wrap:anywhere]">
@@ -450,7 +485,12 @@ export default function NoticePage() {
 
                           <button
                             type="button"
-                            onClick={() => setSelectedNotice(notice)}
+                            onClick={() => {
+                              setSelectedNotice(notice);
+                              if (isLoggedIn && notice.id != null) {
+                                markNoticesAsRead([notice.id]);
+                              }
+                            }}
                             className="w-full rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 dark:bg-slate-800 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-300 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors sm:w-auto flex items-center justify-center gap-1.5"
                           >
                             <ZoomIn size={14} />

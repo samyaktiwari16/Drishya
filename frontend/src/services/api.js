@@ -2,8 +2,10 @@
 
 import axios from "axios";
 
+const BASE_URL = "http://127.0.0.1:8000";
+
 const api = axios.create({
-  baseURL: "http://127.0.0.1:8000",
+  baseURL: BASE_URL,
 });
 
 api.interceptors.request.use(
@@ -20,6 +22,75 @@ api.interceptors.request.use(
     return config;
   },
   (error) => Promise.reject(error)
+);
+
+let refreshPromise = null;
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error?.config;
+    const status = error?.response?.status;
+    const url = originalRequest?.url || "";
+
+    const skipRefresh =
+      !originalRequest ||
+      originalRequest._retry ||
+      status !== 401 ||
+      url.includes("/users/login/") ||
+      url.includes("/users/token/refresh/") ||
+      url.includes("/users/forgot-password/") ||
+      url.includes("/users/reset-password/") ||
+      url.includes("/users/auth/");
+
+    if (skipRefresh) {
+      return Promise.reject(error);
+    }
+
+    const useLocal = Boolean(localStorage.getItem("refresh"));
+    const refresh =
+      localStorage.getItem("refresh") || sessionStorage.getItem("refresh");
+
+    if (!refresh) {
+      return Promise.reject(error);
+    }
+
+    originalRequest._retry = true;
+
+    try {
+      if (!refreshPromise) {
+        refreshPromise = axios
+          .post(`${BASE_URL}/users/token/refresh/`, { refresh })
+          .then((res) => {
+            const newAccess = res.data?.access;
+            if (!newAccess) throw new Error("Missing access token");
+            const storage = useLocal ? localStorage : sessionStorage;
+            storage.setItem("access", newAccess);
+            if (res.data?.refresh) {
+              storage.setItem("refresh", res.data.refresh);
+            }
+            return newAccess;
+          })
+          .finally(() => {
+            refreshPromise = null;
+          });
+      }
+
+      const newToken = await refreshPromise;
+      originalRequest.headers = originalRequest.headers || {};
+      originalRequest.headers.Authorization = `Bearer ${newToken}`;
+      return api(originalRequest);
+    } catch (refreshErr) {
+      localStorage.removeItem("access");
+      localStorage.removeItem("refresh");
+      sessionStorage.removeItem("access");
+      sessionStorage.removeItem("refresh");
+      if (typeof window !== "undefined" && window.location.pathname !== "/") {
+        window.location.replace("/");
+      }
+      return Promise.reject(refreshErr);
+    }
+  }
 );
 
 export default api;

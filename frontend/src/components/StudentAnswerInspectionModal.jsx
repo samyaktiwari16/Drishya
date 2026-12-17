@@ -343,7 +343,9 @@ export default function StudentAnswerInspectionModal({
                             Student Entered Text
                           </span>
                           <span className="font-medium text-slate-900 dark:text-white">
-                            {item.text_response || "No text provided"}
+                            {Array.isArray(item.json_response?.blanks) && item.json_response.blanks.some((b) => String(b || "").trim())
+                              ? item.json_response.blanks.map((b, i) => `Blank #${i + 1}: ${b || "—"}`).join(" | ")
+                              : item.text_response || "No text provided"}
                           </span>
                         </div>
                         <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/20 p-3">
@@ -361,28 +363,37 @@ export default function StudentAnswerInspectionModal({
                   )}
 
                   {/* 4. Match the Following */}
-                  {qType === "MATCH_FOLLOWING" && (
-                    <div className="space-y-2 pt-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                        Student Matched Pairs
-                      </span>
-                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 p-3 font-mono text-xs">
-                        {item.json_response && Object.keys(item.json_response).length > 0 ? (
-                          <div className="space-y-1">
-                            {Object.entries(item.json_response).map(([left, right], pIdx) => (
-                              <div key={pIdx} className="flex items-center gap-2">
-                                <span className="font-bold text-slate-700 dark:text-slate-300">{left}</span>
-                                <span className="text-slate-400">➔</span>
-                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{String(right)}</span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 italic">No pairs matched.</span>
-                        )}
+                  {qType === "MATCH_FOLLOWING" && (() => {
+                    const matchMap =
+                      item.json_response?.matches && typeof item.json_response.matches === "object"
+                        ? item.json_response.matches
+                        : item.json_response && !("blanks" in item.json_response) && typeof item.json_response === "object"
+                        ? item.json_response
+                        : {};
+                    const matchEntries = Object.entries(matchMap);
+                    return (
+                      <div className="space-y-2 pt-1">
+                        <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                          Student Matched Pairs
+                        </span>
+                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 p-3 font-mono text-xs">
+                          {matchEntries.length > 0 ? (
+                            <div className="space-y-1">
+                              {matchEntries.map(([left, right], pIdx) => (
+                                <div key={pIdx} className="flex items-center gap-2">
+                                  <span className="font-bold text-slate-700 dark:text-slate-300">{left}</span>
+                                  <span className="text-slate-400">➔</span>
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{String(right || "—")}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic">No pairs matched.</span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* 5. Short / Long Answer */}
                   {(qType === "SHORT_ANSWER" || qType === "LONG_ANSWER") && (

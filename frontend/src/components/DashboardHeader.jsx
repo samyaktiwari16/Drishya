@@ -8,6 +8,7 @@ export default function DashboardHeader({
   subtitle = "",
   onOpenSidebar = () => {},
   actions = null,
+  unreadNoticeCount = 0,
 }) {
   const [isScrolled, setIsScrolled] = useState(false);
 
@@ -99,10 +100,15 @@ export default function DashboardHeader({
         {/* Global Notices link */}
         <Link
           to="/notices"
-          className="flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-emerald-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
-          title="School Notices"
+          className="relative flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-emerald-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
+          title={unreadNoticeCount > 0 ? `${unreadNoticeCount} unread notices` : "School Notices"}
         >
           <Bell size={16} />
+          {unreadNoticeCount > 0 && (
+            <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white">
+              {unreadNoticeCount}
+            </span>
+          )}
         </Link>
 
         {/* Theme Toggle */}

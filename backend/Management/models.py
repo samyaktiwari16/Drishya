@@ -223,3 +223,30 @@ class Notice(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class NoticeRead(models.Model):
+    """Tracks per-user read status for school notices."""
+
+    notice = models.ForeignKey(
+        Notice,
+        on_delete=models.CASCADE,
+        related_name="reads",
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="notice_reads",
+    )
+    read_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["notice", "user"],
+                name="unique_notice_read_per_user",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} read Notice #{self.notice_id}"

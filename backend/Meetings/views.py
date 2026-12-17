@@ -1,4 +1,5 @@
 from datetime import timedelta
+from django.conf import settings
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -9,6 +10,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from Management.models import ClassSection, Subject
+from Student.models import StudentProfile
+from Users.tasks import dispatch_email
 from .models import VideoRoom, RoomParticipant, RoomSignal, RoomChatMessage
 from .serializers import (
     VideoRoomSerializer,
@@ -39,6 +42,40 @@ def _latest_signal_id(room):
 def _clear_user_signals(room, user):
     """Delete stale signaling records involving `user` so rejoins negotiate fresh ICE/SDP."""
     room.signals.filter(Q(sender=user) | Q(recipient=user)).delete()
+
+
+def _notify_live_class_started(room):
+    """Notify eligible students via Celery email when a teacher starts a live class."""
+    if room.room_type != VideoRoom.TYPE_CLASS or room.status != VideoRoom.STATUS_LIVE:
+        return
+
+    qs = (
+        StudentProfile.objects.filter(is_active=True, user__is_active=True)
+        .exclude(user__email="")
+    )
+    if room.class_section_id:
+        qs = qs.filter(class_section_id=room.class_section_id)
+
+    student_emails = list(qs.values_list("user__email", flat=True))
+    if not student_emails:
+        return
+
+    host_name = (room.host.get_full_name() or room.host.username) if room.host else "Teacher"
+    subject_name = room.subject.name if room.subject else "General Session"
+    class_label = str(room.class_section) if room.class_section else "All Classes"
+    join_url = f"{settings.FRONTEND_URL}/meet/{room.room_code}"
+
+    dispatch_email(
+        subject=f"Live Class Started: {room.title}",
+        body_lines=[
+            f"{host_name} has started a live class: '{room.title}'.",
+            f"Subject: {subject_name} | Class: {class_label}",
+            f"Class Join Code: {room.room_code}",
+            f"Join directly: {join_url}",
+        ],
+        recipient_list=student_emails,
+        badge="Live Class",
+    )
 
 
 class MeetingOptionsView(APIView):
@@ -165,6 +202,9 @@ class VideoRoomListCreateView(APIView):
             defaults={"is_active": initial_status == VideoRoom.STATUS_LIVE},
         )
 
+        if room.room_type == VideoRoom.TYPE_CLASS and room.status == VideoRoom.STATUS_LIVE:
+            _notify_live_class_started(room)
+
         return Response(VideoRoomSerializer(room).data, status=status.HTTP_201_CREATED)
 
 
@@ -209,6 +249,7 @@ class JoinRoomByCodeView(APIView):
             room.status = VideoRoom.STATUS_LIVE
             room.started_at = room.started_at or timezone.now()
             room.save(update_fields=["status", "started_at"])
+            _notify_live_class_started(room)
 
         # Clear stale signals involving this user before returning active state
         _clear_user_signals(room, request.user)
@@ -277,6 +318,7 @@ class RoomSyncView(APIView):
             room.status = VideoRoom.STATUS_LIVE
             room.started_at = room.started_at or timezone.now()
             room.save(update_fields=["status", "started_at"])
+            _notify_live_class_started(room)
 
         # Update own participant heartbeat & media state
         participant, _ = RoomParticipant.objects.get_or_create(room=room, user=request.user)

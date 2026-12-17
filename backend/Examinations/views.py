@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from django.db import models, transaction
 from django.db.models import Avg, Max, Min, Count, Q
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -23,6 +23,7 @@ from Users.tasks import dispatch_email
 from .grading import grade_student_attempt
 from .models import (
     QuestionOption,
+    ReportCardRemark,
     StudentAnswer,
     Test,
     TestAttachment,
@@ -30,15 +31,23 @@ from .models import (
     TestAuditLog,
     TestQuestion,
 )
+from .remarks_engine import (
+    compute_student_academic_stats,
+    generate_template_remark,
+    polish_remark_with_llm,
+)
 from .permissions import (
     IsManagementOrPrincipalUser,
     IsStudentUser,
+    IsTeacherOrManagementUser,
     IsTeacherUser,
     is_teacher_authorized_for_class_subject,
 )
 from .serializers import (
     QuestionOptionTeacherSerializer,
+    ReportCardRemarkSerializer,
     StudentAnswerSerializer,
+    StudentPublishedRemarkSerializer,
     TestQuestionReviewSerializer,
     StudentTestListSerializer,
     StudentTestTakeSerializer,
@@ -398,25 +407,31 @@ class TestSubmissionsListView(APIView):
     Lists all students in the test's class section, showing who has
     not started, is in progress, has submitted, or has been evaluated.
     """
-    permission_classes = [IsTeacherUser]
+    permission_classes = [IsTeacherOrManagementUser]
 
     def get(self, request, pk):
-        teacher = request.user.teacher_profile
+        teacher = getattr(request.user, "teacher_profile", None)
         test = get_object_or_404(Test, pk=pk)
 
         from Management.models import TeacherClassSubject
-        has_perm = (
-            test.teacher == teacher or
-            test.class_section.class_teacher == teacher or
-            TeacherClassSubject.objects.filter(teacher=teacher, class_section=test.class_section).exists() or
-            request.user.role in ["PRINCIPAL", "MANAGEMENT", "ADMIN"]
+        has_perm = request.user.role in ["PRINCIPAL", "MANAGEMENT", "ADMIN"] or (
+            teacher is not None
+            and (
+                test.teacher == teacher
+                or test.class_section.class_teacher == teacher
+                or TeacherClassSubject.objects.filter(teacher=teacher, class_section=test.class_section).exists()
+            )
         )
         if not has_perm:
             raise PermissionDenied("You do not have permission to view submissions for this test.")
 
-        # Re-grade any submitted or evaluated attempts where teacher answers exist to ensure marks are fresh
+        # Auto-grade only newly submitted/timed-out attempts that have not been manually evaluated yet
         from .grading import grade_student_attempt
-        for att in test.attempts.filter(status__in=["SUBMITTED", "EVALUATED", "TIMED_OUT"]):
+        for att in test.attempts.filter(
+            status__in=["SUBMITTED", "TIMED_OUT"],
+            evaluation_status="PENDING",
+            evaluated_by__isnull=True,
+        ):
             grade_student_attempt(att)
 
         students = StudentProfile.objects.filter(
@@ -465,19 +480,21 @@ class TestSubmissionsListView(APIView):
 
 
 class SubmissionDetailView(APIView):
-    """Teacher view of a single student submission with answers."""
-    permission_classes = [IsTeacherUser]
+    """Teacher, Management, or Principal view of a single student submission with answers."""
+    permission_classes = [IsTeacherOrManagementUser]
 
     def get(self, request, pk, submission_id):
-        teacher = request.user.teacher_profile
+        teacher = getattr(request.user, "teacher_profile", None)
         test = get_object_or_404(Test, pk=pk)
 
         from Management.models import TeacherClassSubject
-        has_perm = (
-            test.teacher == teacher or
-            test.class_section.class_teacher == teacher or
-            TeacherClassSubject.objects.filter(teacher=teacher, class_section=test.class_section).exists() or
-            request.user.role in ["PRINCIPAL", "MANAGEMENT", "ADMIN"]
+        has_perm = request.user.role in ["PRINCIPAL", "MANAGEMENT", "ADMIN"] or (
+            teacher is not None
+            and (
+                test.teacher == teacher
+                or test.class_section.class_teacher == teacher
+                or TeacherClassSubject.objects.filter(teacher=teacher, class_section=test.class_section).exists()
+            )
         )
         if not has_perm:
             raise PermissionDenied("You do not have permission to view this submission.")
@@ -648,11 +665,23 @@ class PublishResultsView(APIView):
 
 class ExportTestResultsCSVView(APIView):
     """Exports test results as a CSV spreadsheet."""
-    permission_classes = [IsTeacherUser]
+    permission_classes = [IsTeacherOrManagementUser]
 
     def get(self, request, pk):
-        teacher = request.user.teacher_profile
-        test = get_object_or_404(Test, pk=pk, teacher=teacher)
+        teacher = getattr(request.user, "teacher_profile", None)
+        test = get_object_or_404(Test, pk=pk)
+
+        from Management.models import TeacherClassSubject
+        has_perm = request.user.role in ["PRINCIPAL", "MANAGEMENT", "ADMIN"] or (
+            teacher is not None
+            and (
+                test.teacher == teacher
+                or test.class_section.class_teacher == teacher
+                or TeacherClassSubject.objects.filter(teacher=teacher, class_section=test.class_section).exists()
+            )
+        )
+        if not has_perm:
+            raise PermissionDenied("You do not have permission to export results for this test.")
 
         response = HttpResponse(content_type="text/csv")
         filename = f"Test_{test.id}_{test.title.replace(' ', '_')}_Marks.csv"
@@ -717,7 +746,7 @@ class StudentTestsListView(APIView):
 
         tests = Test.objects.filter(
             class_section=student.class_section,
-            status__in=["PUBLISHED", "ONGOING", "COMPLETED"]
+            status__in=["SCHEDULED", "PUBLISHED", "ONGOING", "COMPLETED"]
         ).select_related("subject", "teacher__user").prefetch_related("attempts").order_by("-test_date", "-start_time")
 
         serializer = StudentTestListSerializer(
@@ -742,6 +771,13 @@ def _is_test_past_due(test, now=None):
     return now > _get_test_end_datetime(test)
 
 
+def _is_reopened_active(attempt, now=None):
+    now = now or timezone.now()
+    if not attempt or attempt.status != "REOPENED":
+        return False
+    return attempt.deadline is None or now <= attempt.deadline
+
+
 class StudentTestDetailView(APIView):
     """Initial preview / instruction view for student before starting."""
     permission_classes = [IsStudentUser]
@@ -751,7 +787,9 @@ class StudentTestDetailView(APIView):
         test = get_object_or_404(Test, pk=pk, class_section=student.class_section)
 
         attempt = test.attempts.filter(student=student).first()
-        is_expired = _is_test_past_due(test)
+        now = timezone.now()
+        is_reopened_active = _is_reopened_active(attempt, now)
+        is_expired = _is_test_past_due(test, now) and not is_reopened_active
 
         data = {
             "id": test.id,
@@ -771,7 +809,7 @@ class StudentTestDetailView(APIView):
             "attempt_status": attempt.status if attempt else "NOT_STARTED",
             "attempt_id": attempt.id if attempt else None,
             "is_expired": is_expired,
-            "can_start": test.status in ["PUBLISHED", "ONGOING"] and not is_expired,
+            "can_start": is_reopened_active or (test.status in ["PUBLISHED", "ONGOING"] and not is_expired),
         }
         return Response(data)
 
@@ -780,7 +818,7 @@ class StartOrResumeAttemptView(APIView):
     """
     Starts a new attempt or resumes an in-progress attempt.
     Calculates exact server deadline = min(test window end, now + duration).
-    Blocks starting or resuming after the test's due date/end window.
+    Blocks starting or resuming after the test's due date/end window (unless REOPENED within extended deadline).
     """
     permission_classes = [IsStudentUser]
 
@@ -792,7 +830,11 @@ class StartOrResumeAttemptView(APIView):
         test_end_dt = _get_test_end_datetime(test)
         past_due = _is_test_past_due(test, now)
 
-        if test.status not in ["PUBLISHED", "ONGOING"] or past_due:
+        # Check existing attempt first so REOPENED attempts can bypass original due date
+        attempt = test.attempts.filter(student=student).first()
+        is_reopened_active = _is_reopened_active(attempt, now)
+
+        if not is_reopened_active and (test.status not in ["PUBLISHED", "ONGOING"] or past_due):
             return Response(
                 {
                     "error": "The due date and submission window for this test have passed." if past_due else "This test is not currently active.",
@@ -804,9 +846,6 @@ class StartOrResumeAttemptView(APIView):
         test_duration = test.duration_minutes or 30
         calculated_deadline = now + timedelta(minutes=test_duration)
         safe_deadline = min(calculated_deadline, test_end_dt)
-
-        # Check existing attempt
-        attempt = test.attempts.filter(student=student).first()
 
         if attempt:
             if attempt.status in ["SUBMITTED", "EVALUATED"]:
@@ -824,10 +863,14 @@ class StartOrResumeAttemptView(APIView):
                     attempt.deadline = safe_deadline
                     attempt.save(update_fields=["deadline"])
                 elif now > attempt.deadline:
-                    grade_student_attempt(attempt)
-                    attempt.status = "SUBMITTED" if test.auto_submit_on_expiry else "TIMED_OUT"
                     attempt.submitted_at = attempt.deadline or now
-                    attempt.save(update_fields=["status", "submitted_at"])
+                    if test.auto_submit_on_expiry:
+                        attempt.status = "SUBMITTED"
+                        attempt.save(update_fields=["status", "submitted_at"])
+                        grade_student_attempt(attempt)
+                    else:
+                        attempt.status = "TIMED_OUT"
+                        attempt.save(update_fields=["status", "submitted_at"])
                     return Response(
                         {"error": "Your test duration has expired.", "status": attempt.status},
                         status=status.HTTP_400_BAD_REQUEST
@@ -928,10 +971,20 @@ class CurrentAttemptView(APIView):
                 attempt.deadline = safe_deadline
                 attempt.save(update_fields=["deadline"])
             elif past_due or now > attempt.deadline:
-                grade_student_attempt(attempt)
-                attempt.status = "SUBMITTED" if test.auto_submit_on_expiry else "TIMED_OUT"
                 attempt.submitted_at = attempt.deadline or now
-                attempt.save(update_fields=["status", "submitted_at"])
+                if test.auto_submit_on_expiry:
+                    attempt.status = "SUBMITTED"
+                    attempt.save(update_fields=["status", "submitted_at"])
+                    grade_student_attempt(attempt)
+                else:
+                    attempt.status = "TIMED_OUT"
+                    attempt.save(update_fields=["status", "submitted_at"])
+        elif attempt.status == "REOPENED" and attempt.deadline and now > attempt.deadline:
+            attempt.submitted_at = attempt.deadline
+            attempt.status = "SUBMITTED" if test.auto_submit_on_expiry else "TIMED_OUT"
+            attempt.save(update_fields=["status", "submitted_at"])
+            if test.auto_submit_on_expiry:
+                grade_student_attempt(attempt)
 
         remaining = max(0, int((attempt.deadline - now).total_seconds()))
 
@@ -987,13 +1040,15 @@ class SaveAnswerView(APIView):
         now = timezone.now()
         test_duration = attempt.test.duration_minutes or 30
         test_end_dt = _get_test_end_datetime(attempt.test)
+        is_reopened = attempt.status == "REOPENED"
 
-        if attempt.deadline is None or attempt.deadline <= attempt.started_at:
+        if attempt.deadline is None or (not is_reopened and attempt.deadline <= attempt.started_at):
             attempt.deadline = min(now + timedelta(minutes=test_duration), test_end_dt)
             attempt.save(update_fields=["deadline"])
-        elif now > test_end_dt or now > attempt.deadline:
+        elif (not is_reopened and now > test_end_dt) or now > attempt.deadline:
             # If past test due date or personal deadline, finalize and reject further saves
-            if attempt.test.auto_submit_on_expiry and now <= (test_end_dt + timedelta(seconds=15)):
+            grace_cutoff = (attempt.deadline if is_reopened else test_end_dt) + timedelta(seconds=15)
+            if attempt.test.auto_submit_on_expiry and now <= grace_cutoff:
                 answers_data = request.data.get("answers")
                 if answers_data is None:
                     answers_data = [request.data]
@@ -1017,10 +1072,10 @@ class SaveAnswerView(APIView):
                             ans.json_response = item.get("json_response", {})
                         ans.save()
 
-                    grade_student_attempt(attempt)
                     attempt.status = "SUBMITTED"
                     attempt.submitted_at = attempt.deadline or now
                     attempt.save(update_fields=["status", "submitted_at"])
+                    grade_student_attempt(attempt)
 
                 return Response(
                     {
@@ -1128,9 +1183,15 @@ class StudentTestResultView(APIView):
         attempt = get_object_or_404(TestAttempt, id=attempt_id, student=student)
         test = attempt.test
 
+        if attempt.status in ["IN_PROGRESS", "REOPENED"]:
+            return Response(
+                {"detail": "Results and answer explanations are only available after submitting the test."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         # Verify whether results are released
-        can_view_marks = True if attempt.status in ["SUBMITTED", "EVALUATED", "TIMED_OUT"] else bool(test.results_published)
-        can_review_explanations = test.can_review_answers
+        can_view_marks = bool(test.results_published)
+        can_review_explanations = bool(test.can_review_answers and test.results_published)
 
         questions_data = []
         if can_review_explanations:
@@ -1497,3 +1558,274 @@ class ManagementStudentAcademicDetailView(APIView):
             "tests": tests_data,
             "subject_breakdown": subject_breakdown,
         })
+
+
+# ==========================================
+# AUTO-GENERATED REPORT-CARD REMARKS APIs
+# ==========================================
+
+def _get_teacher_authorized_class_ids(teacher):
+    class_ids = set(
+        TeacherClassSubject.objects.filter(teacher=teacher).values_list("class_section_id", flat=True)
+    )
+    class_ids.update(teacher.assigned_classes.values_list("id", flat=True))
+    if hasattr(teacher, "class_section"):
+        class_ids.update(teacher.class_section.values_list("id", flat=True))
+    return class_ids
+
+
+def _assert_can_manage_student_remark(user, student):
+    if user.role in ["MANAGEMENT", "PRINCIPAL"]:
+        return None
+    if user.role == "TEACHER" and hasattr(user, "teacher_profile"):
+        allowed_classes = _get_teacher_authorized_class_ids(user.teacher_profile)
+        if student.class_section_id in allowed_classes:
+            return user.teacher_profile
+        raise PermissionDenied("You can only generate or approve remarks for students in your assigned classes.")
+    raise PermissionDenied("Only authorized Teachers, Management, or Principal can manage report-card remarks.")
+
+
+class ReportCardRemarkListView(APIView):
+    """
+    Lists report-card remarks scoped by caller role:
+    - STUDENT: only their own PUBLISHED remarks (teacher-approved)
+    - TEACHER: remarks for students in their assigned classes
+    - MANAGEMENT / PRINCIPAL: remarks across the school (filterable)
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        term_label = (request.query_params.get("term_label") or "").strip()
+        class_section_id = request.query_params.get("class_section_id")
+        student_id = request.query_params.get("student_id")
+
+        if user.role == "STUDENT":
+            student = getattr(user, "student_profile", None)
+            if not student:
+                return Response({"detail": "Student profile not found."}, status=status.HTTP_404_NOT_FOUND)
+            qs = ReportCardRemark.objects.filter(student=student, status="PUBLISHED").select_related("approved_by")
+            if term_label:
+                qs = qs.filter(term_label=term_label)
+            serializer = StudentPublishedRemarkSerializer(qs.order_by("-published_at", "-updated_at"), many=True)
+            return Response({"results": serializer.data}, status=status.HTTP_200_OK)
+
+        if user.role == "TEACHER" and hasattr(user, "teacher_profile"):
+            allowed_classes = _get_teacher_authorized_class_ids(user.teacher_profile)
+            qs = ReportCardRemark.objects.filter(student__class_section_id__in=allowed_classes)
+        elif user.role in ["MANAGEMENT", "PRINCIPAL"]:
+            qs = ReportCardRemark.objects.all()
+        else:
+            raise PermissionDenied("You do not have access to report-card remarks.")
+
+        qs = qs.select_related(
+            "student",
+            "student__user",
+            "student__class_section",
+            "created_by__user",
+            "approved_by",
+        )
+        if class_section_id:
+            qs = qs.filter(student__class_section_id=class_section_id)
+        if student_id:
+            qs = qs.filter(student_id=student_id)
+        if term_label:
+            qs = qs.filter(term_label=term_label)
+
+        serializer = ReportCardRemarkSerializer(qs.order_by("-updated_at"), many=True)
+        return Response({"count": qs.count(), "results": serializer.data}, status=status.HTTP_200_OK)
+
+
+class GenerateReportCardRemarksView(APIView):
+    """
+    Hybrid 2-stage generator:
+    1. Deterministic template-first draft built strictly from verified DB stats
+    2. Optional LLM polish pass with strict system prompt + verified stats context
+    Saves in DRAFT status so a teacher MUST review/edit/approve before publishing.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        if user.role not in ["TEACHER", "MANAGEMENT", "PRINCIPAL"]:
+            raise PermissionDenied("Only Teachers, Management, or Principal can generate report-card remarks.")
+
+        student_ids = request.data.get("student_ids")
+        single_id = request.data.get("student_id")
+        if not student_ids and single_id:
+            student_ids = [single_id]
+
+        if not student_ids or not isinstance(student_ids, list):
+            return Response(
+                {"detail": "Provide student_id or student_ids list."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        term_label = (request.data.get("term_label") or "Current Term").strip()[:80] or "Current Term"
+        polish_with_llm = bool(request.data.get("polish_with_llm", False))
+        tone = (request.data.get("tone") or "constructive").strip().lower()
+
+        students = StudentProfile.objects.filter(id__in=student_ids).select_related("user", "class_section")
+        if not students.exists():
+            return Response({"detail": "No matching students found."}, status=status.HTTP_404_NOT_FOUND)
+
+        teacher_profile = getattr(user, "teacher_profile", None) if user.role == "TEACHER" else None
+        for st in students:
+            _assert_can_manage_student_remark(user, st)
+
+        generated = []
+        llm_info = {"llm_used": False, "llm_available": False, "fallback_reason": None}
+
+        for st in students:
+            stats = compute_student_academic_stats(st)
+            template_draft = generate_template_remark(stats)
+            ai_draft = ""
+            mode = "TEMPLATE"
+            final_draft = template_draft
+
+            if polish_with_llm:
+                llm_res = polish_remark_with_llm(template_draft, stats, tone=tone)
+                llm_info = {
+                    "llm_used": llm_res["llm_used"],
+                    "llm_available": llm_res["llm_available"],
+                    "fallback_reason": llm_res.get("fallback_reason"),
+                }
+                if llm_res["llm_used"] and llm_res.get("polished_remark"):
+                    ai_draft = llm_res["polished_remark"]
+                    final_draft = ai_draft
+                    mode = "LLM_POLISHED"
+
+            remark, _ = ReportCardRemark.objects.update_or_create(
+                student=st,
+                term_label=term_label,
+                defaults={
+                    "stats_snapshot": stats,
+                    "template_draft": template_draft,
+                    "ai_polished_draft": ai_draft,
+                    "teacher_remark": final_draft,
+                    "generation_mode": mode,
+                    "status": "DRAFT",
+                    "created_by": teacher_profile,
+                    "approved_by": None,
+                    "approved_at": None,
+                    "published_at": None,
+                },
+            )
+            generated.append(remark)
+
+        serializer = ReportCardRemarkSerializer(generated, many=True)
+        return Response(
+            {
+                "count": len(generated),
+                "results": serializer.data,
+                "llm": llm_info,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ApproveReportCardRemarkView(APIView):
+    """
+    Human-in-the-loop teacher approval/editing gate before publishing any report-card remark.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def _handle(self, request, remark_id):
+        remark = get_object_or_404(
+            ReportCardRemark.objects.select_related("student", "student__class_section", "student__user"),
+            id=remark_id,
+        )
+        _assert_can_manage_student_remark(request.user, remark.student)
+
+        action = (request.data.get("action") or "").strip().lower()
+        if not action:
+            action = "publish" if request.data.get("publish") else "approve"
+
+        incoming_text = request.data.get("teacher_remark")
+        if incoming_text is not None:
+            remark.teacher_remark = str(incoming_text).strip()
+
+        if action in {"approve", "publish"} and not remark.teacher_remark.strip():
+            return Response(
+                {"detail": "Remark text cannot be empty before approval or publishing."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Track if human teacher edited the generated text
+        if (
+            remark.teacher_remark.strip()
+            and remark.teacher_remark.strip() != remark.template_draft.strip()
+            and remark.teacher_remark.strip() != remark.ai_polished_draft.strip()
+        ):
+            remark.generation_mode = "TEACHER_EDITED"
+
+        now = timezone.now()
+        if action == "save_draft":
+            remark.status = "DRAFT"
+            remark.approved_by = None
+            remark.approved_at = None
+            remark.published_at = None
+        elif action == "approve":
+            remark.status = "APPROVED"
+            remark.approved_by = request.user
+            remark.approved_at = now
+        elif action == "publish":
+            remark.status = "PUBLISHED"
+            remark.approved_by = request.user
+            remark.approved_at = remark.approved_at or now
+            remark.published_at = now
+        elif action == "unpublish":
+            remark.status = "APPROVED" if remark.approved_by else "DRAFT"
+            remark.published_at = None
+        else:
+            return Response(
+                {"detail": "Invalid action. Use 'save_draft', 'approve', 'publish', or 'unpublish'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        remark.save()
+        return Response(ReportCardRemarkSerializer(remark).data, status=status.HTTP_200_OK)
+
+    def post(self, request, remark_id):
+        return self._handle(request, remark_id)
+
+    def patch(self, request, remark_id):
+        return self._handle(request, remark_id)
+
+
+class BulkPublishReportCardRemarksView(APIView):
+    """Allows an authorized teacher/management/principal to approve & publish selected remarks."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        if user.role not in ["TEACHER", "MANAGEMENT", "PRINCIPAL"]:
+            raise PermissionDenied("Unauthorized.")
+
+        remark_ids = request.data.get("remark_ids") or []
+        if not isinstance(remark_ids, list) or not remark_ids:
+            return Response({"detail": "Provide a list of remark_ids to publish."}, status=status.HTTP_400_BAD_REQUEST)
+
+        remarks = list(
+            ReportCardRemark.objects.filter(id__in=remark_ids).select_related("student", "student__class_section")
+        )
+        for r in remarks:
+            _assert_can_manage_student_remark(user, r.student)
+
+        now = timezone.now()
+        published_ids = []
+        with transaction.atomic():
+            for r in remarks:
+                if not (r.teacher_remark or "").strip():
+                    continue
+                r.status = "PUBLISHED"
+                r.approved_by = user
+                r.approved_at = r.approved_at or now
+                r.published_at = now
+                r.save(update_fields=["status", "approved_by", "approved_at", "published_at", "updated_at"])
+                published_ids.append(r.id)
+
+        return Response(
+            {"published_count": len(published_ids), "published_ids": published_ids},
+            status=status.HTTP_200_OK,
+        )

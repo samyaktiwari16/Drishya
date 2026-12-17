@@ -115,13 +115,14 @@ else:
     }
 
 # Celery Configuration
-CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL") or REDIS_URL or "redis://127.0.0.1:6379/0"
-CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND") or REDIS_URL or "redis://127.0.0.1:6379/0"
+_HAS_EXTERNAL_BROKER = bool(os.environ.get("CELERY_BROKER_URL") or REDIS_URL)
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL") or REDIS_URL or "memory://"
+CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND") or REDIS_URL or "cache+memory://"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TASK_ALWAYS_EAGER = (
-    os.environ.get("CELERY_TASK_ALWAYS_EAGER", "false").lower() == "true"
+    os.environ.get("CELERY_TASK_ALWAYS_EAGER", "false" if _HAS_EXTERNAL_BROKER else "true").lower() == "true"
     or "test" in sys.argv
 )
 
@@ -133,7 +134,19 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
-    
+
+    "DEFAULT_THROTTLE_CLASSES": [
+        "Drishya.throttles.RoleBasedUserRateThrottle",
+    ],
+
+    "DEFAULT_THROTTLE_RATES": {
+        "user": "100/hour",
+        "student": "50/hour",
+        "teacher": "100/hour",
+        "librarian": "100/hour",
+        "management": "200/hour",
+        "principal": "200/hour",
+    },
 }
 
 SIMPLE_JWT = {

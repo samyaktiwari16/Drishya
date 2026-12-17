@@ -19,9 +19,15 @@ import {
   AlertCircle,
   X,
   TrendingUp,
+  Wand2,
+  Send,
+  RotateCcw,
+  ShieldCheck,
+  MessageSquareQuote,
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../../services/api";
+import examinationsApi from "../../services/examinationsApi";
 import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import StudentAnswerInspectionModal from "../../components/StudentAnswerInspectionModal";
@@ -50,6 +56,15 @@ export default function TeacherAcademicResultsPage() {
   const [inspectTestId, setInspectTestId] = useState(null);
   const [inspectSubmissionId, setInspectSubmissionId] = useState(null);
 
+  // Auto-Generated Report-Card Remarks State
+  const [termLabel, setTermLabel] = useState("Current Term");
+  const [remarkTone, setRemarkTone] = useState("constructive");
+  const [useAiPolishOnBatch, setUseAiPolishOnBatch] = useState(false);
+  const [remarksByStudent, setRemarksByStudent] = useState({});
+  const [remarkDraftTexts, setRemarkDraftTexts] = useState({});
+  const [busyRemarkStudents, setBusyRemarkStudents] = useState({});
+  const [bulkGeneratingRemarks, setBulkGeneratingRemarks] = useState(false);
+
   const userRole = (
     localStorage.getItem("role") ||
     sessionStorage.getItem("role") ||
@@ -57,18 +72,41 @@ export default function TeacherAcademicResultsPage() {
   ).toUpperCase();
   const isPrincipal = userRole === "PRINCIPAL";
 
+  const syncRemarksState = (list) => {
+    const map = {};
+    const drafts = {};
+    (list || []).forEach((r) => {
+      map[r.student_id] = r;
+      drafts[r.student_id] = r.teacher_remark || r.ai_polished_draft || r.template_draft || "";
+    });
+    setRemarksByStudent(map);
+    setRemarkDraftTexts(drafts);
+  };
+
   const loadMarks = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get("/teacher/my-marks/");
-      const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
-      setMarksData(list);
+      const [marksRes, remarksRes] = await Promise.allSettled([
+        api.get("/teacher/my-marks/"),
+        examinationsApi.getReportCardRemarks({ term_label: termLabel }),
+      ]);
+      if (marksRes.status === "fulfilled") {
+        const list = Array.isArray(marksRes.value.data)
+          ? marksRes.value.data
+          : marksRes.value.data?.results || [];
+        setMarksData(list);
+      } else {
+        toast.error("Failed to load student academic marks and evaluations.");
+      }
+      if (remarksRes.status === "fulfilled") {
+        syncRemarksState(remarksRes.value.data?.results || []);
+      }
     } catch {
       toast.error("Failed to load student academic marks and evaluations.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [termLabel]);
 
   useEffect(() => {
     loadMarks();
@@ -246,17 +284,160 @@ export default function TeacherAcademicResultsPage() {
   };
 
   // Save Evaluation from Inspection Modal
-  const handleSaveEvaluation = async (evaluationPayload) => {
+  const handleSaveEvaluation = async (subToSave) => {
     try {
+      const qList = subToSave?.all_questions_review || subToSave?.answers || [];
+      const evaluations = qList
+        .filter((a) => a.id && !String(a.id).startsWith("unanswered_"))
+        .map((a) => ({
+          answer_id: a.id,
+          marks_awarded: a.marks_awarded,
+          feedback: a.feedback || "",
+        }));
+
       await api.post(
         `/tests/${inspectTestId}/submissions/${inspectSubmissionId}/evaluate/`,
-        evaluationPayload
+        {
+          overall_feedback: subToSave?.overall_feedback || "",
+          evaluations,
+          finalize: true,
+        }
       );
       toast.success("Evaluation and marks saved successfully!");
       setInspectModalOpen(false);
       loadMarks();
     } catch (err) {
-      toast.error(err.response?.data?.error || "Failed to save submission evaluation.");
+      toast.error(err.response?.data?.error || err.response?.data?.detail || "Failed to save submission evaluation.");
+      throw err;
+    }
+  };
+
+  // Report-Card Remark Handlers (Template-First -> Optional LLM Polish -> Teacher Approve/Publish)
+  const handleGenerateStudentRemark = async (studentId, polishWithLlm = false) => {
+    setBusyRemarkStudents((prev) => ({ ...prev, [studentId]: true }));
+    try {
+      const res = await examinationsApi.generateReportCardRemarks({
+        student_id: studentId,
+        term_label: termLabel,
+        polish_with_llm: polishWithLlm,
+        tone: remarkTone,
+      });
+      const created = res.data?.results?.[0];
+      if (created) {
+        setRemarksByStudent((prev) => ({ ...prev, [studentId]: created }));
+        setRemarkDraftTexts((prev) => ({
+          ...prev,
+          [studentId]: created.teacher_remark || created.ai_polished_draft || created.template_draft || "",
+        }));
+      }
+      if (polishWithLlm && res.data?.llm && !res.data.llm.llm_used) {
+        toast.info(res.data.llm.fallback_reason || "Using deterministic template draft (AI unavailable).");
+      } else {
+        toast.success(
+          polishWithLlm
+            ? "Template generated + AI polish applied (Draft ready for review)."
+            : "Template-first remark draft generated (ready for review)."
+        );
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Failed to generate report-card remark.");
+    } finally {
+      setBusyRemarkStudents((prev) => ({ ...prev, [studentId]: false }));
+    }
+  };
+
+  const handleBulkGenerateRemarks = async () => {
+    const ids = filteredMarks.map((s) => s.student_id).filter(Boolean);
+    if (ids.length === 0) {
+      toast.error("No students matching the current filter.");
+      return;
+    }
+    setBulkGeneratingRemarks(true);
+    try {
+      const res = await examinationsApi.generateReportCardRemarks({
+        student_ids: ids,
+        term_label: termLabel,
+        polish_with_llm: useAiPolishOnBatch,
+        tone: remarkTone,
+      });
+      const updatedList = res.data?.results || [];
+      setRemarksByStudent((prev) => {
+        const next = { ...prev };
+        updatedList.forEach((r) => {
+          next[r.student_id] = r;
+        });
+        return next;
+      });
+      setRemarkDraftTexts((prev) => {
+        const next = { ...prev };
+        updatedList.forEach((r) => {
+          next[r.student_id] = r.teacher_remark || r.ai_polished_draft || r.template_draft || "";
+        });
+        return next;
+      });
+      toast.success(`Generated ${updatedList.length} report-card draft remark(s) for review.`);
+      if (useAiPolishOnBatch && res.data?.llm && !res.data.llm.llm_used) {
+        toast.info(res.data.llm.fallback_reason || "Using deterministic template rules.");
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Failed to generate batch remarks.");
+    } finally {
+      setBulkGeneratingRemarks(false);
+    }
+  };
+
+  const handleRemarkAction = async (studentId, action) => {
+    const remarkObj = remarksByStudent[studentId];
+    if (!remarkObj) {
+      toast.error("Generate a template draft first.");
+      return;
+    }
+    const textValue = (remarkDraftTexts[studentId] ?? remarkObj.teacher_remark ?? "").trim();
+    if ((action === "approve" || action === "publish") && !textValue) {
+      toast.error("Remark text cannot be empty before approval or publishing.");
+      return;
+    }
+    setBusyRemarkStudents((prev) => ({ ...prev, [studentId]: true }));
+    try {
+      const res = await examinationsApi.approveReportCardRemark(remarkObj.id, {
+        teacher_remark: textValue,
+        action,
+      });
+      setRemarksByStudent((prev) => ({ ...prev, [studentId]: res.data }));
+      setRemarkDraftTexts((prev) => ({ ...prev, [studentId]: res.data.teacher_remark || "" }));
+      const msgMap = {
+        save_draft: "Draft remark saved.",
+        approve: "Remark approved (ready to publish).",
+        publish: "Report-card remark approved & published to student!",
+        unpublish: "Remark unpublished from student view.",
+      };
+      toast.success(msgMap[action] || "Remark updated.");
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Failed to update remark status.");
+    } finally {
+      setBusyRemarkStudents((prev) => ({ ...prev, [studentId]: false }));
+    }
+  };
+
+  const handlePublishAllApprovedRemarks = async () => {
+    const approvedIds = filteredMarks
+      .map((s) => remarksByStudent[s.student_id])
+      .filter((r) => r && r.status === "APPROVED" && (r.teacher_remark || "").trim())
+      .map((r) => r.id);
+
+    if (approvedIds.length === 0) {
+      toast.info("Approve one or more draft remarks first before bulk publishing.");
+      return;
+    }
+    setBulkGeneratingRemarks(true);
+    try {
+      const res = await examinationsApi.publishBulkReportCardRemarks({ remark_ids: approvedIds });
+      toast.success(`Published ${res.data?.published_count || approvedIds.length} approved remark(s)!`);
+      loadMarks();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Failed to publish approved remarks.");
+    } finally {
+      setBulkGeneratingRemarks(false);
     }
   };
 
@@ -451,6 +632,84 @@ export default function TeacherAcademicResultsPage() {
                   placeholder="Search student or roll no..."
                   className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
                 />
+              </div>
+            </div>
+          </div>
+
+          {/* Auto-Generated Report-Card Remarks Studio Bar */}
+          <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-900/50 bg-gradient-to-r from-emerald-50/80 via-white to-teal-50/70 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/30 p-4 shadow-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="rounded-xl bg-emerald-600 p-2.5 text-white shadow-xs shrink-0">
+                  <MessageSquareQuote size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <span>Auto-Generated Report-Card Remarks</span>
+                    <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/70 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      Template-First • Human Approved
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                    Rule thresholds convert marks, subject trends, assignments, and attendance into instant comments. Optionally polish with AI, then edit &amp; approve before students see them.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <select
+                  value={termLabel}
+                  onChange={(e) => setTermLabel(e.target.value)}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  title="Report Card Term"
+                >
+                  <option value="Current Term">Current Term</option>
+                  <option value="Term 1">Term 1</option>
+                  <option value="Mid-Term">Mid-Term</option>
+                  <option value="Term 2">Term 2</option>
+                  <option value="Final Term">Final Term</option>
+                </select>
+
+                <select
+                  value={remarkTone}
+                  onChange={(e) => setRemarkTone(e.target.value)}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  title="AI Polish Tone"
+                >
+                  <option value="constructive">Tone: Constructive</option>
+                  <option value="encouraging">Tone: Encouraging</option>
+                  <option value="formal">Tone: Formal</option>
+                </select>
+
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useAiPolishOnBatch}
+                    onChange={(e) => setUseAiPolishOnBatch(e.target.checked)}
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>AI Polish Pass</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleBulkGenerateRemarks}
+                  disabled={bulkGeneratingRemarks || filteredMarks.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <Wand2 size={14} className={bulkGeneratingRemarks ? "animate-spin" : ""} />
+                  <span>{bulkGeneratingRemarks ? "Generating..." : "Generate Class Drafts"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePublishAllApprovedRemarks}
+                  disabled={bulkGeneratingRemarks}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/60 px-3.5 py-2 text-xs font-bold text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/50 transition-colors cursor-pointer"
+                >
+                  <Send size={13} />
+                  <span>Publish Approved</span>
+                </button>
               </div>
             </div>
           </div>
@@ -678,6 +937,187 @@ export default function TeacherAcademicResultsPage() {
                         )}
                       </div>
                     </div>
+
+                    {/* Auto-Generated Report-Card Remark (Teacher Review & Approval Gate) */}
+                    {(() => {
+                      const rem = remarksByStudent[student.student_id];
+                      const draftVal = remarkDraftTexts[student.student_id] ?? "";
+                      const isBusy = Boolean(busyRemarkStudents[student.student_id]);
+                      const statsSnap = rem?.stats_snapshot || {};
+                      const hl = statsSnap.highlights || {};
+
+                      return (
+                        <div className="mt-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-200/60 dark:border-slate-800">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <MessageSquareQuote size={15} className="text-emerald-600 dark:text-emerald-400" />
+                              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                Report-Card Remark ({termLabel})
+                              </span>
+                              {rem ? (
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                                    rem.status === "PUBLISHED"
+                                      ? "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                                      : rem.status === "APPROVED"
+                                      ? "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800"
+                                      : "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800"
+                                  }`}
+                                >
+                                  {rem.status === "PUBLISHED"
+                                    ? "Published to Student"
+                                    : rem.status === "APPROVED"
+                                    ? "Teacher Approved"
+                                    : "Draft • Needs Review"}
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-slate-200/70 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                                  Not Generated
+                                </span>
+                              )}
+                              {rem?.generation_mode && (
+                                <span className="text-[10px] text-slate-400 font-medium">
+                                  • {rem.generation_mode.replace("_", " ")}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleGenerateStudentRemark(student.student_id, false)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-emerald-400 hover:text-emerald-600 disabled:opacity-50 transition-colors cursor-pointer"
+                              >
+                                <Wand2 size={12} className="text-emerald-600" />
+                                <span>{rem ? "Regenerate Template" : "Template Draft"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleGenerateStudentRemark(student.student_id, true)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 disabled:opacity-50 transition-colors cursor-pointer"
+                                title="Run optional LLM polish pass grounded strictly on computed stats"
+                              >
+                                <Sparkles size={12} />
+                                <span>AI Polish</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Verified DB Stat Highlights */}
+                          {rem && (
+                            <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px]">
+                              {statsSnap.overall_percentage != null && (
+                                <span className="rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2 py-0.5 font-semibold text-slate-700 dark:text-slate-300">
+                                  Overall: {statsSnap.overall_percentage}%
+                                </span>
+                              )}
+                              {hl.best_improved && (
+                                <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                                  Improved +{hl.best_improved.delta}% in {hl.best_improved.subject}
+                                </span>
+                              )}
+                              {hl.focus_subject && (
+                                <span className="rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                                  Needs Practice: {hl.focus_subject.subject} ({hl.focus_subject.avg_percentage}%)
+                                </span>
+                              )}
+                              {statsSnap.attendance_percentage != null && (
+                                <span className="rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2 py-0.5 font-semibold text-slate-700 dark:text-slate-300">
+                                  Attendance: {statsSnap.attendance_percentage}%
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {rem ? (
+                            <div className="mt-3 space-y-2.5">
+                              <textarea
+                                rows={2}
+                                value={draftVal}
+                                onChange={(e) =>
+                                  setRemarkDraftTexts((prev) => ({
+                                    ...prev,
+                                    [student.student_id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Edit or approve the report-card remark before publishing..."
+                                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-800 dark:text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                              />
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {rem.template_draft && draftVal !== rem.template_draft && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setRemarkDraftTexts((prev) => ({
+                                          ...prev,
+                                          [student.student_id]: rem.template_draft,
+                                        }))
+                                      }
+                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                                    >
+                                      <RotateCcw size={11} />
+                                      <span>Reset to Template</span>
+                                    </button>
+                                  )}
+                                  {rem.approved_by_name && (
+                                    <span className="text-[10px] text-slate-400">
+                                      Reviewed by {rem.approved_by_name}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleRemarkAction(student.student_id, "save_draft")}
+                                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    Save Draft
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleRemarkAction(student.student_id, "approve")}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/60 px-2.5 py-1 text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:bg-teal-100 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <ShieldCheck size={12} />
+                                    <span>Approve</span>
+                                  </button>
+                                  {rem.status === "PUBLISHED" ? (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => handleRemarkAction(student.student_id, "unpublish")}
+                                      className="rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      Unpublish
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => handleRemarkAction(student.student_id, "publish")}
+                                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      <Send size={11} />
+                                      <span>Approve &amp; Publish</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              Click <strong>Template Draft</strong> to compute subject score deltas, assignment completion, and attendance into a ready-to-edit report-card remark.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </motion.div>
                 );
               })
@@ -860,8 +1300,7 @@ export default function TeacherAcademicResultsPage() {
         <StudentAnswerInspectionModal
           isOpen={inspectModalOpen}
           onClose={() => setInspectModalOpen(false)}
-          submissionData={inspectSubmissionData}
-          loading={inspectLoading}
+          submissionDetail={inspectSubmissionData}
           readOnly={false}
           onSaveEvaluation={handleSaveEvaluation}
         />

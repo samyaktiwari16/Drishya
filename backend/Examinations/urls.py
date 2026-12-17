@@ -24,6 +24,10 @@ from .views import (
     ManagementTestListView,
     ManagementTestAnalyticsView,
     ManagementStudentAcademicDetailView,
+    ReportCardRemarkListView,
+    GenerateReportCardRemarksView,
+    ApproveReportCardRemarkView,
+    BulkPublishReportCardRemarksView,
 )
 
 urlpatterns = [
@@ -54,6 +58,12 @@ urlpatterns = [
 
     # Catch-all test status action (publish, complete, schedule, archive) - must come AFTER specific <int:pk>/<subpath>/ routes
     path("<int:pk>/<str:action_type>/", TestStatusUpdateView.as_view(), name="test-status-update"),
+
+    # Auto-generated Report-Card Remarks APIs (Template-First + Optional LLM Polish + Teacher Approve/Publish)
+    path("remarks/", ReportCardRemarkListView.as_view(), name="report-card-remarks-list"),
+    path("remarks/generate/", GenerateReportCardRemarksView.as_view(), name="report-card-remarks-generate"),
+    path("remarks/publish-bulk/", BulkPublishReportCardRemarksView.as_view(), name="report-card-remarks-publish-bulk"),
+    path("remarks/<int:remark_id>/approve/", ApproveReportCardRemarkView.as_view(), name="report-card-remarks-approve"),
 
     # Management & Principal APIs
     path("management/", ManagementTestListView.as_view(), name="management-tests-list"),

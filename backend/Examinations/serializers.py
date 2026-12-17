@@ -2,13 +2,14 @@ from rest_framework import serializers
 from django.utils import timezone
 from decimal import Decimal
 from .models import (
-    Test,
-    TestQuestion,
     QuestionOption,
-    TestAttempt,
+    ReportCardRemark,
     StudentAnswer,
-    TestAuditLog,
+    Test,
     TestAttachment,
+    TestAttempt,
+    TestAuditLog,
+    TestQuestion,
 )
 from Management.models import ClassSection, Subject, Timetable
 from Teacher.models import TeacherProfile
@@ -106,6 +107,7 @@ class TestQuestionStudentSerializer(serializers.ModelSerializer):
     """
     options = serializers.SerializerMethodField()
     match_pairs = serializers.SerializerMethodField()
+    blanks_count = serializers.SerializerMethodField()
 
     class Meta:
         model = TestQuestion
@@ -123,7 +125,13 @@ class TestQuestionStudentSerializer(serializers.ModelSerializer):
             "negative_marks",
             "options",
             "match_pairs",
+            "blanks_count",
         ]
+
+    def get_blanks_count(self, obj):
+        if obj.question_type == "FILL_BLANKS" and isinstance(obj.accepted_blanks, list):
+            return max(1, len(obj.accepted_blanks))
+        return 1
 
     def get_options(self, obj):
         options = obj.options.all().order_by("order")
@@ -508,7 +516,7 @@ class StudentTestListSerializer(serializers.ModelSerializer):
         if not student:
             return None
         attempt = obj.attempts.filter(student=student).first()
-        if attempt and (obj.results_published or attempt.status == "EVALUATED"):
+        if attempt and obj.results_published and attempt.status in ["SUBMITTED", "EVALUATED", "TIMED_OUT"]:
             return {
                 "obtained": attempt.total_marks_obtained,
                 "percentage": attempt.percentage,
@@ -732,3 +740,75 @@ class TestAuditLogSerializer(serializers.ModelSerializer):
             "details",
             "ip_address",
         ]
+
+
+class ReportCardRemarkSerializer(serializers.ModelSerializer):
+    student_id = serializers.IntegerField(source="student.id", read_only=True)
+    student_name = serializers.SerializerMethodField()
+    admission_number = serializers.CharField(source="student.admission_number", read_only=True)
+    class_section = serializers.SerializerMethodField()
+    created_by_name = serializers.SerializerMethodField()
+    approved_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ReportCardRemark
+        fields = [
+            "id",
+            "student_id",
+            "student_name",
+            "admission_number",
+            "class_section",
+            "term_label",
+            "stats_snapshot",
+            "template_draft",
+            "ai_polished_draft",
+            "teacher_remark",
+            "generation_mode",
+            "status",
+            "created_by_name",
+            "approved_by_name",
+            "approved_at",
+            "published_at",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_student_name(self, obj):
+        user = obj.student.user
+        return (user.get_full_name() or "").strip() or user.username
+
+    def get_class_section(self, obj):
+        return str(obj.student.class_section) if obj.student.class_section else ""
+
+    def get_created_by_name(self, obj):
+        if not obj.created_by or not obj.created_by.user:
+            return None
+        return (obj.created_by.user.get_full_name() or "").strip() or obj.created_by.user.username
+
+    def get_approved_by_name(self, obj):
+        if not obj.approved_by:
+            return None
+        return (obj.approved_by.get_full_name() or "").strip() or obj.approved_by.username
+
+
+class StudentPublishedRemarkSerializer(serializers.ModelSerializer):
+    """Safe read-only serializer for Students: exposes ONLY approved/published remarks and verified stats."""
+    approved_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ReportCardRemark
+        fields = [
+            "id",
+            "term_label",
+            "teacher_remark",
+            "stats_snapshot",
+            "status",
+            "approved_by_name",
+            "published_at",
+            "updated_at",
+        ]
+
+    def get_approved_by_name(self, obj):
+        if not obj.approved_by:
+            return "Class Instructor"
+        return (obj.approved_by.get_full_name() or "").strip() or obj.approved_by.username

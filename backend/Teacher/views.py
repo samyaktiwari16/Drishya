@@ -179,6 +179,11 @@ class AssignmentDetailView(APIView):
 
     def delete(self, request, pk):
         assignment = self.get_object(request, pk)
+        if assignment.submissions.exists():
+            return Response(
+                {"detail": "Cannot delete an assignment that already has student submissions."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         assignment.delete()
 
         return Response(
@@ -292,6 +297,18 @@ class AssignmentSubmissionsView(APIView):
         if marks_obtained is None or str(marks_obtained).strip() == "":
             return Response({"marks_obtained": ["This field is required."]}, status=status.HTTP_400_BAD_REQUEST)
 
+        try:
+            marks_val = float(marks_obtained)
+        except (ValueError, TypeError):
+            return Response({"marks_obtained": ["Enter a valid numeric score."]}, status=status.HTTP_400_BAD_REQUEST)
+
+        max_m = float(assignment.max_marks or 100)
+        if marks_val < 0 or marks_val > max_m:
+            return Response(
+                {"marks_obtained": [f"Marks must be between 0 and {int(max_m) if max_m.is_integer() else max_m}."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         sub = None
         if submission_id:
             sub = get_object_or_404(assignment.submissions, pk=submission_id)
@@ -308,7 +325,7 @@ class AssignmentSubmissionsView(APIView):
         else:
             return Response({"detail": "submission_id or student_id is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-        sub.marks_obtained = float(marks_obtained)
+        sub.marks_obtained = marks_val
         sub.remarks = remarks
         sub.graded_at = now
         sub.graded_by = teacher
@@ -360,7 +377,17 @@ class AssignmentGradeView(APIView):
                 )
 
         if marks_obtained is not None and str(marks_obtained).strip() != "":
-            sub.marks_obtained = float(marks_obtained)
+            try:
+                val = float(marks_obtained)
+            except (ValueError, TypeError):
+                return Response({"marks_obtained": ["Enter a valid numeric score."]}, status=status.HTTP_400_BAD_REQUEST)
+            max_m = float(sub.max_marks or getattr(sub.assignment, "max_marks", 100) or 100)
+            if val < 0 or val > max_m:
+                return Response(
+                    {"marks_obtained": [f"Marks must be between 0 and {int(max_m) if max_m.is_integer() else max_m}."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            sub.marks_obtained = val
         sub.remarks = remarks
         sub.graded_at = now
         sub.graded_by = teacher
@@ -483,12 +510,16 @@ class TestMarksCreateView(APIView):
         # Handle Examination grading
         if is_exam and student_id and marks_obtained is not None and str(marks_obtained).strip() != "":
             exam_test = get_object_or_404(ExamTest, pk=exam_id)
-            val = Decimal(str(marks_obtained))
-            if val > exam_test.total_marks:
+            try:
+                val = Decimal(str(marks_obtained))
+            except Exception:
+                return Response({"marks_obtained": ["Enter valid numeric marks."]}, status=status.HTTP_400_BAD_REQUEST)
+            if val < 0 or val > exam_test.total_marks:
                 return Response(
-                    {"marks_obtained": [f"Marks cannot exceed maximum {exam_test.total_marks}"]},
+                    {"marks_obtained": [f"Marks must be between 0 and {exam_test.total_marks}"]},
                     status=status.HTTP_400_BAD_REQUEST
                 )
+            pct_val = round((val / Decimal(str(exam_test.total_marks))) * 100, 2) if exam_test.total_marks and exam_test.total_marks > 0 else Decimal("0.00")
             attempt = ExamTestAttempt.objects.filter(test=exam_test, student_id=student_id).first()
             if not attempt:
                 attempt = ExamTestAttempt.objects.create(
@@ -498,7 +529,7 @@ class TestMarksCreateView(APIView):
                     deadline=timezone.now(),
                     submitted_at=timezone.now(),
                     total_marks_obtained=val,
-                    percentage=round((val / Decimal(str(exam_test.total_marks))) * 100, 2),
+                    percentage=pct_val,
                     passed=val >= Decimal(str(exam_test.passing_marks)),
                     overall_feedback=remarks,
                     evaluation_status="COMPLETED",
@@ -507,7 +538,7 @@ class TestMarksCreateView(APIView):
                 )
             else:
                 attempt.total_marks_obtained = val
-                attempt.percentage = round((val / Decimal(str(exam_test.total_marks))) * 100, 2)
+                attempt.percentage = pct_val
                 attempt.passed = val >= Decimal(str(exam_test.passing_marks))
                 attempt.overall_feedback = remarks
                 attempt.status = "EVALUATED"
@@ -538,7 +569,7 @@ class TestMarksCreateView(APIView):
                 if student_id and marks_obtained is not None and str(marks_obtained).strip() != "":
                     try:
                         val = float(marks_obtained)
-                        if val > test.total_marks:
+                        if val < 0 or val > test.total_marks:
                             continue
                         TestMarks.objects.update_or_create(
                             student_id=student_id,
@@ -622,7 +653,8 @@ class StudentMarksListView(APIView):
     permission_classes = [IsAuthenticated, IsTeacher]
 
     def get(self, request):
-        teacher = request.user.teacher_profile
+        teacher = getattr(request.user, "teacher_profile", None)
+        is_leadership = request.user.role in ["PRINCIPAL", "MANAGEMENT"]
 
         student_name = request.query_params.get("student_name", "").strip()
         test_id = request.query_params.get("test_id")
@@ -631,41 +663,50 @@ class StudentMarksListView(APIView):
         from Management.models import ClassSection, TeacherClassSubject
         from Examinations.models import Test as ExamTest, TestAttempt as ExamTestAttempt
 
-        # Find classes relevant to this teacher
-        class_ids = set(TeacherClassSubject.objects.filter(teacher=teacher).values_list("class_section_id", flat=True))
-        if hasattr(teacher, "class_section"):
-            class_ids.update(teacher.class_section.values_list("id", flat=True))
+        # Find classes relevant to this teacher (or all classes for Principal / Management oversight)
+        if teacher:
+            class_ids = set(TeacherClassSubject.objects.filter(teacher=teacher).values_list("class_section_id", flat=True))
+            if hasattr(teacher, "class_section"):
+                class_ids.update(teacher.class_section.values_list("id", flat=True))
+        else:
+            class_ids = set(ClassSection.objects.values_list("id", flat=True)) if is_leadership else set()
 
         tests = Test.objects.all().select_related("class_section", "subject")
         if test_id and not str(test_id).startswith("exam_"):
             tests = tests.filter(pk=test_id)
+        elif test_id and str(test_id).startswith("exam_"):
+            tests = Test.objects.none()
         elif class_section_id:
             tests = tests.filter(class_section_id=class_section_id)
-        elif class_ids:
+        elif not is_leadership and class_ids:
             tests = tests.filter(class_section_id__in=class_ids)
 
-        # Query Online Examinations
+        # Query Online Examination tests (avoid leaking exam tests on legacy integer test_id queries)
         exam_tests = ExamTest.objects.all().select_related("class_section", "subject")
-        if test_id:
+        if test_id and str(test_id).startswith("exam_"):
             raw_eid = str(test_id).replace("exam_", "")
             exam_tests = exam_tests.filter(pk=raw_eid)
+        elif test_id:
+            exam_tests = ExamTest.objects.none()
         elif class_section_id:
             exam_tests = exam_tests.filter(class_section_id=class_section_id)
-        elif class_ids:
-            exam_tests = exam_tests.filter(Q(teacher=teacher) | Q(class_section_id__in=class_ids) | Q(class_section__class_teacher=teacher))
-        else:
+        elif teacher and not is_leadership:
             exam_tests = exam_tests.filter(Q(teacher=teacher) | Q(class_section_id__in=class_ids) | Q(class_section__class_teacher=teacher))
 
         # Get relevant students from tests, exam_tests, assignments, and assigned classes
         target_classes = set(tests.values_list("class_section_id", flat=True))
         target_classes.update(exam_tests.values_list("class_section_id", flat=True))
-        
-        teacher_assignments = Assignment.objects.filter(
-            teacher=teacher
-        ).select_related("subject", "class_section")
+
+        if teacher:
+            teacher_assignments = Assignment.objects.filter(
+                teacher=teacher
+            ).select_related("subject", "class_section")
+        else:
+            teacher_assignments = Assignment.objects.all().select_related("subject", "class_section") if is_leadership else Assignment.objects.none()
+
         if class_section_id:
             teacher_assignments = teacher_assignments.filter(class_section_id=class_section_id)
-        elif class_ids:
+        elif class_ids and not is_leadership:
             teacher_assignments = teacher_assignments.filter(Q(class_section_id__in=class_ids) | Q(class_section__isnull=True))
 
         target_classes.update(teacher_assignments.exclude(class_section__isnull=True).values_list("class_section_id", flat=True))

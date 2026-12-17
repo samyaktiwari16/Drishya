@@ -34,6 +34,16 @@ class IsManagementOrPrincipalUser(BasePermission):
         )
 
 
+class IsTeacherOrManagementUser(BasePermission):
+    """Allows access to authenticated teachers (with profile), Management, and Principal."""
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        if request.user.role in ["MANAGEMENT", "PRINCIPAL", "ADMIN"]:
+            return True
+        return bool(request.user.role == "TEACHER" and hasattr(request.user, "teacher_profile"))
+
+
 def is_teacher_authorized_for_class_subject(teacher, class_section, subject):
     """
     Validates whether the teacher is authorized to teach the specified class_section and subject.

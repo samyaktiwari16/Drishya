@@ -258,8 +258,8 @@ export default function TeacherExaminationsPage() {
       ];
     } else if (type === "TRUE_FALSE") {
       base.options = [
-        { order: 1, text: "", is_correct: true },
-        { order: 2, text: "", is_correct: false },
+        { order: 1, text: "True", is_correct: true },
+        { order: 2, text: "False", is_correct: false },
       ];
     } else if (type === "NUMERICAL") {
       base.numerical_answer = "0.0";
@@ -344,12 +344,21 @@ export default function TeacherExaminationsPage() {
       setTestModalOpen(false);
       loadTestsOnly();
     } catch (err) {
-      const errMsg =
-        err.response?.data?.error ||
-        err.response?.data?.non_field_errors?.[0] ||
-        (typeof err.response?.data === "string" ? err.response?.data : null) ||
-        "Failed to save test. Please check all question inputs.";
-      toast.error(errMsg);
+      const errData = err.response?.data;
+      let errMsg =
+        errData?.error ||
+        errData?.detail ||
+        errData?.non_field_errors?.[0] ||
+        (typeof errData === "string" ? errData : null);
+      if (!errMsg && errData && typeof errData === "object") {
+        const firstVal = Object.values(errData)[0];
+        if (Array.isArray(firstVal)) {
+          errMsg = typeof firstVal[0] === "string" ? firstVal[0] : JSON.stringify(firstVal[0]);
+        } else if (typeof firstVal === "string") {
+          errMsg = firstVal;
+        }
+      }
+      toast.error(errMsg || "Failed to save test. Please check all question inputs.");
     } finally {
       setSavingTest(false);
     }
@@ -511,6 +520,7 @@ export default function TeacherExaminationsPage() {
       await examinationsApi.evaluateSubmission(activeTestForSubmissions.id, subToSave.id, {
         overall_feedback: subToSave.overall_feedback || "",
         evaluations,
+        finalize: true,
       });
 
       toast.success("Evaluation saved and results updated successfully!");

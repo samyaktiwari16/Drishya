@@ -744,10 +744,7 @@ class TimetableSerializer(serializers.ModelSerializer):
 
 class NoticeSerializer(serializers.ModelSerializer):
 
-    created_by_name = serializers.CharField(
-        source="created_by.user.username",
-        read_only=True
-    )
+    created_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Notice
@@ -770,3 +767,8 @@ class NoticeSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+
+    def get_created_by_name(self, obj):
+        if obj.created_by and getattr(obj.created_by, "user", None):
+            return (obj.created_by.user.get_full_name() or "").strip() or obj.created_by.user.username
+        return "Campus Administration"

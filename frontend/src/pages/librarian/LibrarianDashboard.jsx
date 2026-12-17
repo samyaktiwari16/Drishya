@@ -20,13 +20,19 @@ import {
   CalendarCheck2,
   BookX,
   LogOut,
+  Bell,
 } from "lucide-react";
 import { toast } from "sonner";
 import Sidebar from "../../components/Sidebar";
 import StatCard from "../../components/StatCard";
-import { Card, LoadingSpinner, EmptyState } from "../../components/UIComponents";
+import { Card, LoadingSpinner, EmptyState, SectionDivider } from "../../components/UIComponents";
 import libraryApi from "../../services/libraryApi";
 import api from "../../services/api";
+import {
+  fetchNotices,
+  getUnreadNoticeCount,
+  subscribeNoticesRead,
+} from "../../services/noticesApi";
 import DashboardFooter from "../../components/DashboardFooter";
 
 // Librarian navigation items
@@ -92,9 +98,13 @@ export default function LibrarianDashboard() {
   const [dash, setDash] = useState(null);
   const [reports, setReports] = useState(null);
   const [timetable, setTimetable] = useState([]);
+  const [notices, setNotices] = useState([]);
+  const [, setNoticeReadTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pageRef = useRef(null);
+
+  useEffect(() => subscribeNoticesRead(() => setNoticeReadTick((t) => t + 1)), []);
 
   useLenisGsap(pageRef, [loading, Boolean(dash), Boolean(reports)]);
 
@@ -106,16 +116,21 @@ export default function LibrarianDashboard() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [dashRes, repRes, ttRes] = await Promise.allSettled([
+      const [dashRes, repRes, ttRes, noticeRes] = await Promise.allSettled([
         libraryApi.getDashboard(),
         libraryApi.getReports(),
         api.get("/users/timetable/"),
+        fetchNotices("/users/notices/"),
       ]);
       if (dashRes.status === "fulfilled") setDash(dashRes.value.data);
       if (repRes.status === "fulfilled") setReports(repRes.value.data);
       if (ttRes.status === "fulfilled") {
         const d = ttRes.value.data;
         setTimetable(Array.isArray(d) ? d : d?.results || []);
+      }
+      if (noticeRes.status === "fulfilled") {
+        const nd = noticeRes.value.data;
+        setNotices(Array.isArray(nd) ? nd : nd?.results || []);
       }
     } catch {
       toast.error("Failed to load library dashboard.");
@@ -158,6 +173,23 @@ export default function LibrarianDashboard() {
           </div>
 
           <div className="flex items-center gap-2">
+            {(() => {
+              const unreadNoticesCount = getUnreadNoticeCount(notices);
+              return (
+                <Link
+                  to="/notifications"
+                  className="relative flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 transition-colors"
+                  title={unreadNoticesCount > 0 ? `${unreadNoticesCount} unread notices` : "Notices"}
+                >
+                  <Bell size={16} />
+                  {unreadNoticesCount > 0 && (
+                    <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white">
+                      {unreadNoticesCount}
+                    </span>
+                  )}
+                </Link>
+              );
+            })()}
             <Link
               to="/librarian/issue"
               className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 transition-all"
@@ -220,6 +252,8 @@ export default function LibrarianDashboard() {
             </div>
           </div>
 
+          <SectionDivider />
+
           {loading ? (
             <LoadingSpinner text="Loading library statistics..." />
           ) : (
@@ -275,6 +309,8 @@ export default function LibrarianDashboard() {
                   subtitle="Fines accrued"
                 />
               </section>
+
+              <SectionDivider />
 
               {/* Quick Actions + Recent Issues */}
               <div className="gsap-parallax-reveal grid gap-4 lg:grid-cols-3" data-offset="32">
@@ -336,6 +372,8 @@ export default function LibrarianDashboard() {
                   </div>
                 </Card>
               </div>
+
+              <SectionDivider />
 
               {/* Reports Summary */}
               {reports && (

@@ -15,16 +15,48 @@ from .views import (
     TeacherClassesView,
     TeacherStudentListView,
 )
-from Users.views import CommonTimetableView, CommonNoticeView
+from Users.views import CommonTimetableView, CommonNoticeView, MarkNoticesReadView
 
 urlpatterns = [
-    path("myprofile/", TeacherProfileView.as_view(), name="teacher-my-profile"),
-    path("profile/", TeacherProfileView.as_view(), name="teacher-profile"),
-    path("students/", TeacherStudentListView.as_view(), name="teacher-student-list"),
-    path("my-subjects/", TeacherMySubjectsView.as_view(), name="teacher-my-subjects"),
-    path("my-timetable/", GetTimeTableView.as_view(), name="teacher-my-timetable"),
-    path("my-marks/", StudentMarksListView.as_view(), name="teacher-my-marks"),
-    path("classes/", TeacherClassesView.as_view(), name="teacher-classes"),
+    path(
+        "myprofile/", 
+        TeacherProfileView.as_view(), 
+        name="teacher-my-profile"
+    ),
+
+    path(
+        "profile/", 
+        TeacherProfileView.as_view(), 
+        name="teacher-profile"
+    ),
+
+    path(
+        "students/", 
+        TeacherStudentListView.as_view(), 
+        name="teacher-student-list"
+    ),
+
+    path(
+        "my-subjects/", 
+        TeacherMySubjectsView.as_view(), 
+        name="teacher-my-subjects"
+    ),
+
+    path(
+        "my-timetable/", 
+        GetTimeTableView.as_view(), 
+        name="teacher-my-timetable"
+    ),
+
+    path("my-marks/", 
+        StudentMarksListView.as_view(), 
+        name="teacher-my-marks"
+    ),
+
+    path(
+        "classes/", 
+        TeacherClassesView.as_view(), 
+        name="teacher-classes"),
     
     path(
         "assignments/",
@@ -67,6 +99,11 @@ urlpatterns = [
         TestMarksCreateView.as_view(), 
         name='testmarks-create'
     ),
+    path(
+        'testmarks/<int:pk>/',
+        TestMarksCreateView.as_view(),
+        name='testmarks-detail'
+    ),
 
     path(
         "marks/",
@@ -90,5 +127,10 @@ urlpatterns = [
         "notices/", 
         CommonNoticeView.as_view(),
         name="teacher-notices"
+    ),
+    path(
+        "notices/mark-read/",
+        MarkNoticesReadView.as_view(),
+        name="teacher-notices-mark-read",
     ),
 ]

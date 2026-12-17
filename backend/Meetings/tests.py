@@ -241,3 +241,48 @@ class MeetingsAndEnforcementTestCase(TestCase):
         }, format="json")
         self.assertEqual(rejoin_sync.status_code, 200)
         self.assertEqual(len(rejoin_sync.data["signals"]), 0)
+
+    def test_live_class_started_sends_celery_email_to_students(self):
+        from django.core import mail
+        from django.test import override_settings
+
+        self.student_user.email = "class_student@school.edu"
+        self.student_user.save(update_fields=["email"])
+
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+            CELERY_TASK_ALWAYS_EAGER=True,
+        ):
+            mail.outbox.clear()
+            self.client.force_authenticate(user=self.teacher_user)
+
+            # 1) Immediate LIVE class start dispatches email to enrolled students
+            res = self.client.post("/meetings/rooms/", {
+                "title": "Calculus Live",
+                "room_type": "CLASS",
+                "class_section": self.class_sec.id,
+                "subject": self.subject.id,
+                "status": "LIVE",
+            })
+            self.assertEqual(res.status_code, 201)
+            self.assertEqual(len(mail.outbox), 1)
+            self.assertIn("Live Class Started: Calculus Live", mail.outbox[0].subject)
+            self.assertIn("class_student@school.edu", mail.outbox[0].to)
+
+            # 2) Scheduled -> LIVE promotion by host also dispatches email
+            mail.outbox.clear()
+            sched_res = self.client.post("/meetings/rooms/", {
+                "title": "Geometry Workshop",
+                "room_type": "CLASS",
+                "class_section": self.class_sec.id,
+                "subject": self.subject.id,
+                "status": "SCHEDULED",
+            })
+            self.assertEqual(sched_res.status_code, 201)
+            self.assertEqual(len(mail.outbox), 0)
+
+            join_res = self.client.post("/meetings/rooms/join/", {"room_code": sched_res.data["room_code"]})
+            self.assertEqual(join_res.status_code, 200)
+            self.assertEqual(len(mail.outbox), 1)
+            self.assertIn("Live Class Started: Geometry Workshop", mail.outbox[0].subject)
+            self.assertIn("class_student@school.edu", mail.outbox[0].to)

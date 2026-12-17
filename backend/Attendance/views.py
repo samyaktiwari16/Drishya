@@ -640,7 +640,7 @@ class PrincipalAttendanceExportView(ManagementAttendanceExportView):
 
 
 class PrincipalAuditLogsView(APIView):
-    permission_classes = [IsAuthenticated, IsPrincipalAttendanceViewer]
+    permission_classes = [IsAuthenticated, IsManagementAttendanceViewer]
 
     def get(self, request):
         action = request.query_params.get("action")

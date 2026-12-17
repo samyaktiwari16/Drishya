@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   School,
@@ -186,6 +186,52 @@ export default function Sidebar({
     sessionStorage.getItem("username") ||
     "User";
 
+  const [scrollProgress, setScrollProgress] = useState(0);
+
+  useEffect(() => {
+    let rafId = null;
+
+    const computeScroll = () => {
+      rafId = null;
+      const docEl = document.documentElement;
+      const scrollTop = window.scrollY || docEl.scrollTop || 0;
+      const maxScroll = Math.max(0, docEl.scrollHeight - window.innerHeight);
+      if (maxScroll <= 1) {
+        setScrollProgress(0);
+        return;
+      }
+      // Clamp 0..1; snap to 1 when within 2px of page bottom so green dot reaches the exact bottom
+      const raw = scrollTop >= maxScroll - 2 ? 1 : scrollTop / maxScroll;
+      setScrollProgress(Math.min(1, Math.max(0, raw)));
+    };
+
+    const scheduleCompute = () => {
+      if (rafId == null) {
+        rafId = window.requestAnimationFrame(computeScroll);
+      }
+    };
+
+    computeScroll();
+    window.addEventListener("scroll", scheduleCompute, { passive: true });
+    window.addEventListener("resize", scheduleCompute, { passive: true });
+
+    let ro;
+    if (typeof ResizeObserver !== "undefined" && document.body) {
+      ro = new ResizeObserver(scheduleCompute);
+      ro.observe(document.body);
+    }
+
+    return () => {
+      if (rafId != null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleCompute);
+      window.removeEventListener("resize", scheduleCompute);
+      if (ro) ro.disconnect();
+    };
+  }, [location.pathname]);
+
+  const progressPct = (scrollProgress * 100).toFixed(2);
+  const dotTopCalc = `calc(${progressPct}% - ${(scrollProgress * 12).toFixed(2)}px)`;
+
   const handleLogout = () => {
     onClose();
     navigate("/logout");
@@ -193,6 +239,25 @@ export default function Sidebar({
 
   return (
     <>
+      {/* Responsive Mobile/Foldable/Tablet Vertical Scroll Progress Rail (shown only below lg) */}
+      {!isOpen && (
+        <div
+          aria-hidden="true"
+          className="lg:hidden fixed inset-y-3 left-0.5 z-40 w-3 flex justify-center pointer-events-none"
+        >
+          <div className="relative h-full w-[3px] rounded-full bg-slate-300/75 dark:bg-slate-700/75">
+            <div
+              className="w-full rounded-full bg-gradient-to-b from-emerald-500 via-emerald-400 to-green-400 transition-[height] duration-75"
+              style={{ height: `${progressPct}%` }}
+            />
+            <span
+              className="absolute left-1/2 -translate-x-1/2 size-3 rounded-full bg-green-500 ring-2 ring-white dark:ring-slate-900 shadow-[0_0_9px_rgba(34,197,94,0.9)] transition-[top] duration-75"
+              style={{ top: dotTopCalc }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Mobile Backdrop */}
       {isOpen && (
         <div
@@ -204,12 +269,28 @@ export default function Sidebar({
 
       {/* Main Sidebar Aside */}
       <aside
-        
         id="app-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 flex-col transition-all duration-300 ease-in-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           isOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
         } border-r border-slate-400 bg-gradient-to-r from-blue-50 via-slate-200 to-indigo-100 text-slate-900 dark:border-slate-800/90 dark:bg-gradient-to-r dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950 dark:text-slate-200`}
       >
+        {/* Integrated Desktop Vertical Scroll Progress Track & Moving Green Dot (lg+ only) */}
+        <div
+          aria-hidden="true"
+          title={`Page scroll progress: ${Math.round(scrollProgress * 100)}%`}
+          className="hidden lg:flex absolute inset-y-3 -right-[5.5px] z-30 w-3 justify-center pointer-events-none"
+        >
+          <div className="relative h-full w-[3px] rounded-full bg-slate-300/80 dark:bg-slate-700/80">
+            <div
+              className="w-full rounded-full bg-gradient-to-b from-emerald-500 via-emerald-400 to-green-400"
+              style={{ height: `${progressPct}%` }}
+            />
+            <span
+              className="absolute left-1/2 -translate-x-1/2 size-3 rounded-full bg-green-500 ring-2 ring-white dark:ring-slate-900 shadow-[0_0_10px_rgba(34,197,94,0.9)]"
+              style={{ top: dotTopCalc }}
+            />
+          </div>
+        </div>
         {/* Brand Header */}
         <div className="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800/80 px-5 py-4.5">
           <Link

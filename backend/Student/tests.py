@@ -151,10 +151,10 @@ class StudentTestAttemptTests(TestCase):
         self.assertIsNone(err2)
         self.assertEqual(ans2.numerical_response, Decimal("56.0000"))
 
-        # 3. Submit attempt via core function
+        # 3. Submit attempt via core function (all objective questions -> auto-graded to EVALUATED)
         submitted_attempt, err_sub = submit_student_test_attempt(attempt)
         self.assertIsNone(err_sub)
-        self.assertEqual(submitted_attempt.status, "SUBMITTED")
+        self.assertEqual(submitted_attempt.status, "EVALUATED")
         self.assertIsNotNone(submitted_attempt.submitted_at)
 
         # 4. Get result via core function
@@ -224,10 +224,10 @@ class StudentTestAttemptTests(TestCase):
         start_res = self.client.post(f"/student/tests/{self.test.id}/attempt/")
         attempt_id = start_res.data["attempt_id"]
 
-        # Submit attempt
+        # Submit attempt (all objective questions -> auto-graded to EVALUATED)
         submit_res = self.client.post(f"/student/tests/attempts/{attempt_id}/submit/")
         self.assertEqual(submit_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(submit_res.data["status"], "SUBMITTED")
+        self.assertEqual(submit_res.data["status"], "EVALUATED")
 
         # View result
         result_res = self.client.get(f"/student/tests/attempts/{attempt_id}/result/")

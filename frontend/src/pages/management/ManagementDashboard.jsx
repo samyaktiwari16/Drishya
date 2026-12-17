@@ -50,12 +50,18 @@ import { confirmWithToast } from "../../services/confirmToast";
 import { motion, AnimatePresence } from "framer-motion";
 
 import api from "../../services/api";
+import {
+  fetchNotices,
+  getUnreadNoticeCount,
+  subscribeNoticesRead,
+} from "../../services/noticesApi";
 import managementIllustration from "../../assets/management_illustration.jpg";
 import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import ThemeToggle from "../../components/ThemeToggle";
 import DashboardFooter from "../../components/DashboardFooter";
 import Background3D from "../../components/BannerBg";
+import { SectionDivider } from "../../components/UIComponents";
 
 const ENDPOINTS = {
   classes: "/management/class-sections/",
@@ -109,6 +115,9 @@ export default function ManagementDashboard() {
   const [allocations, setAllocations] = useState([]);
   const [timetable, setTimetable] = useState([]);
   const [notices, setNotices] = useState([]);
+  const [, setNoticeReadTick] = useState(0);
+
+  useEffect(() => subscribeNoticesRead(() => setNoticeReadTick((t) => t + 1)), []);
   const [students, setStudents] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [librarians, setLibrarians] = useState([]);
@@ -158,7 +167,7 @@ export default function ManagementDashboard() {
         api.get(ENDPOINTS.subjects),
         api.get(ENDPOINTS.allocations),
         api.get(ENDPOINTS.timetable),
-        api.get(ENDPOINTS.notices),
+        fetchNotices(ENDPOINTS.notices),
         api.get(ENDPOINTS.students),
         api.get(ENDPOINTS.teachers),
         api.get(ENDPOINTS.stats),
@@ -659,6 +668,8 @@ export default function ManagementDashboard() {
     notices.length,
   ]);
 
+  const unreadNoticeCount = getUnreadNoticeCount(notices);
+
   return (
     <div ref={pageRef} className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
       <Sidebar role={userRole} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
@@ -674,6 +685,7 @@ export default function ManagementDashboard() {
               : "Administrative Governance & Institutional Operations"
           }
           onOpenSidebar={() => setSidebarOpen(true)}
+          unreadNoticeCount={unreadNoticeCount}
           actions={
             <div className="flex items-center gap-2">
               {/* Real-time Summary Pills */}
@@ -730,7 +742,7 @@ export default function ManagementDashboard() {
             <Background3D
               color="#5b8cff"
               accent="#a855f7"
-              intensity={2.5}
+              intensity={10}
               className="z-0"
             />
             <div
@@ -825,6 +837,8 @@ export default function ManagementDashboard() {
               </div>
             </div>
           )}
+
+          <SectionDivider />
 
           {/* Real-time Executive KPI Metric Strip - Staggered Reveal */}
           <section aria-label="Executive Metrics" className="gsap-stagger-group grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -948,6 +962,8 @@ export default function ManagementDashboard() {
               </div>
             </div>
           </section>
+
+          <SectionDivider />
 
           {/* INSTITUTIONAL HIERARCHY DIRECTORY & ACCOUNT LIFECYCLE MANAGEMENT */}
           <section aria-label="Hierarchy Directory" data-offset="34" className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
@@ -1404,6 +1420,8 @@ export default function ManagementDashboard() {
             </div>
           </section>
 
+          <SectionDivider />
+
           {/* CENTRAL FACULTY SUBJECT ASSIGNMENT & CLASS SECTION ALLOCATION CONTROL CENTER */}
           <section data-offset="34" className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
@@ -1776,6 +1794,8 @@ export default function ManagementDashboard() {
               </div>
             </div>
           )}
+
+          <SectionDivider />
 
           {/* Notice Board */}
           <div className="gsap-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">

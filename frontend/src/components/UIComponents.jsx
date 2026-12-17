@@ -81,3 +81,21 @@ export function SearchInput({ value, onChange, placeholder = "Search...", classN
     </div>
   );
 }
+
+export function SectionDivider({ label = null, className = "" }) {
+  return (
+    <div className={`py-1 ${className}`} role="separator" aria-orientation="horizontal">
+      {label ? (
+        <div className="flex items-center gap-3">
+          <div className="h-[2px] flex-1 rounded-full bg-gradient-to-r from-emerald-500 via-green-500 to-teal-400/75 dark:from-emerald-400 dark:via-green-400 dark:to-teal-400/75 shadow-[0_0_8px_rgba(34,197,94,0.28)]" />
+          <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400 shrink-0">
+            {label}
+          </span>
+          <div className="h-[2px] flex-1 rounded-full bg-gradient-to-l from-emerald-500 via-green-500 to-teal-400/75 dark:from-emerald-400 dark:via-green-400 dark:to-teal-400/75 shadow-[0_0_8px_rgba(34,197,94,0.28)]" />
+        </div>
+      ) : (
+        <div className="h-[2px] w-full rounded-full bg-gradient-to-r from-emerald-500 via-green-500 to-teal-400/75 dark:from-emerald-400 dark:via-green-400 dark:to-teal-400/75 shadow-[0_0_8px_rgba(34,197,94,0.28)]" />
+      )}
+    </div>
+  );
+}

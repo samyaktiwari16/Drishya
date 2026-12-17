@@ -363,3 +363,77 @@ class TestAttachment(models.Model):
 
     def __str__(self):
         return f"Attachment #{self.id} for Test #{self.test_id}"
+
+
+class ReportCardRemark(models.Model):
+    """
+    Stores template-generated, optionally LLM-polished, and teacher-approved
+    report-card narrative remarks for a student's term performance.
+    Nothing is exposed to students until explicitly approved & published by a teacher.
+    """
+    GENERATION_MODE_CHOICES = (
+        ("TEMPLATE", "Deterministic Template"),
+        ("LLM_POLISHED", "Template + LLM Polish"),
+        ("TEACHER_EDITED", "Teacher Edited"),
+    )
+
+    STATUS_CHOICES = (
+        ("DRAFT", "Draft"),
+        ("APPROVED", "Approved"),
+        ("PUBLISHED", "Published"),
+    )
+
+    student = models.ForeignKey(
+        "Student.StudentProfile",
+        on_delete=models.CASCADE,
+        related_name="report_card_remarks",
+    )
+    term_label = models.CharField(max_length=80, default="Current Term")
+
+    stats_snapshot = models.JSONField(default=dict, blank=True)
+    template_draft = models.TextField(blank=True, default="")
+    ai_polished_draft = models.TextField(blank=True, default="")
+    teacher_remark = models.TextField(blank=True, default="")
+
+    generation_mode = models.CharField(
+        max_length=20,
+        choices=GENERATION_MODE_CHOICES,
+        default="TEMPLATE",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="DRAFT",
+    )
+
+    created_by = models.ForeignKey(
+        "Teacher.TeacherProfile",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="authored_report_remarks",
+    )
+    approved_by = models.ForeignKey(
+        "Users.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="approved_report_remarks",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "term_label"],
+                name="unique_student_term_report_remark",
+            )
+        ]
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"Remark: {self.student.user.username} ({self.term_label}) [{self.status}]"

@@ -7,6 +7,7 @@ from .views import (
   RefreshTokenView, 
   CommonTimetableView, 
   CommonNoticeView,
+  MarkNoticesReadView,
   ForgotPasswordView, 
   ResetPasswordView,
   ChangePasswordView,
@@ -70,6 +71,11 @@ urlpatterns = [
         "notices/",
         CommonNoticeView.as_view(),
         name="common-notices",
+    ),
+    path(
+        "notices/mark-read/",
+        MarkNoticesReadView.as_view(),
+        name="common-notices-mark-read",
     ),
 
     path(

@@ -144,6 +144,7 @@ function App() {
             <Route path="/student/examinations/take/:testId" element={<StudentTestTakingPage />} />
             <Route path="/student/library" element={<StudentLibraryPage isTeacher={false} />} />
             <Route path="/student/assignments" element={<StudentAssignmentsMarksPage />} />
+            <Route path="/student/assignments-marks" element={<StudentAssignmentsMarksPage />} />
             <Route path="/student/marks" element={<StudentAssignmentsMarksPage />} />
             <Route path="/student/timetable" element={<StudentTimetablePage />} />
             <Route path="/student/notices" element={<NoticePage />} />

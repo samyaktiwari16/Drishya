@@ -70,6 +70,7 @@ export default function StudentExaminationsPage() {
   // Filtered lists
   const availableTests = useMemo(() => {
     return tests.filter((t) => {
+      if (t.attempt_status === "REOPENED") return true;
       const isLive = t.status === "PUBLISHED" || t.status === "ONGOING";
       const notCompleted =
         t.attempt_status !== "SUBMITTED" &&
@@ -80,11 +81,12 @@ export default function StudentExaminationsPage() {
   }, [tests]);
 
   const upcomingTests = useMemo(() => {
-    return tests.filter((t) => t.status === "SCHEDULED" && !isTestExpired(t));
+    return tests.filter((t) => t.status === "SCHEDULED" && t.attempt_status !== "REOPENED" && !isTestExpired(t));
   }, [tests]);
 
   const completedTests = useMemo(() => {
     return tests.filter((t) => {
+      if (t.attempt_status === "REOPENED") return false;
       return (
         t.attempt_status === "SUBMITTED" ||
         t.attempt_status === "EVALUATED" ||
@@ -279,16 +281,18 @@ export default function StudentExaminationsPage() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {currentTabTests.map((t) => {
-                const expired = isTestExpired(t);
+                const isReopened = t.attempt_status === "REOPENED";
+                const expired = !isReopened && isTestExpired(t);
                 const isSubmitted =
                   t.attempt_status === "SUBMITTED" ||
                   t.attempt_status === "EVALUATED" ||
                   t.attempt_status === "TIMED_OUT";
                 const isAvailable =
-                  (t.status === "PUBLISHED" || t.status === "ONGOING") &&
-                  !isSubmitted &&
-                  !expired;
-                const isInProgress = t.attempt_status === "IN_PROGRESS" && !expired;
+                  isReopened ||
+                  ((t.status === "PUBLISHED" || t.status === "ONGOING") &&
+                    !isSubmitted &&
+                    !expired);
+                const isInProgress = (t.attempt_status === "IN_PROGRESS" || isReopened) && !expired;
 
                 return (
                   <Card
@@ -657,15 +661,29 @@ export default function StudentExaminationsPage() {
                           )}
 
                           {/* Subjective or other response */}
-                          {(!q.options || q.options.length === 0) && (
-                            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 font-mono text-[11px]">
-                              <span className="font-bold text-slate-400 block mb-0.5">Your Response:</span>
-                              {q.student_answer?.text_response ||
-                                q.student_answer?.numerical_response ||
-                                JSON.stringify(q.student_answer?.json_response) ||
-                                "No answer provided"}
-                            </div>
-                          )}
+                          {(!q.options || q.options.length === 0) && (() => {
+                            const ans = q.student_answer;
+                            let displayAns = "No answer provided";
+                            if (ans?.text_response && String(ans.text_response).trim()) {
+                              displayAns = ans.text_response;
+                            } else if (ans?.numerical_response !== null && ans?.numerical_response !== undefined && ans?.numerical_response !== "") {
+                              displayAns = String(ans.numerical_response);
+                            } else if (Array.isArray(ans?.json_response?.blanks) && ans.json_response.blanks.some(Boolean)) {
+                              displayAns = ans.json_response.blanks.join(", ");
+                            } else if (ans?.json_response?.matches && Object.keys(ans.json_response.matches).length > 0) {
+                              displayAns = Object.entries(ans.json_response.matches)
+                                .map(([l, r]) => `${l} -> ${r}`)
+                                .join("; ");
+                            } else if (ans?.json_response && Object.keys(ans.json_response).length > 0) {
+                              displayAns = JSON.stringify(ans.json_response);
+                            }
+                            return (
+                              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 font-mono text-[11px]">
+                                <span className="font-bold text-slate-400 block mb-0.5">Your Response:</span>
+                                {displayAns}
+                              </div>
+                            );
+                          })()}
 
                           {/* Explanation */}
                           {q.explanation && (

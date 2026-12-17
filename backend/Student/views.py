@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.views import APIView
@@ -55,7 +56,7 @@ class StudentAssignmentListView(APIView):
             return Response({"detail": "Student profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
         assignments = Assignment.objects.filter(
-            class_section=student.class_section
+            Q(class_section=student.class_section) | Q(class_section__isnull=True)
         ).select_related("subject", "teacher__user", "class_section").order_by("-id")
 
         results = []
@@ -247,7 +248,7 @@ class StudentAllTestMarksView(APIView):
 
         for att in exam_attempts:
             test = att.test
-            can_see_score = test.results_published or att.status in ["SUBMITTED", "EVALUATED", "TIMED_OUT"]
+            can_see_score = bool(test.results_published) and att.status in ["SUBMITTED", "EVALUATED", "TIMED_OUT"]
             teacher_name = "Faculty"
             if test.teacher and test.teacher.user:
                 teacher_name = test.teacher.user.get_full_name() or test.teacher.user.username
@@ -288,13 +289,23 @@ def _is_test_past_due(test, now=None):
     return now > _get_test_end_datetime(test)
 
 
+def _is_reopened_attempt_active(attempt, now=None):
+    now = now or timezone.now()
+    if not attempt or attempt.status != "REOPENED":
+        return False
+    return attempt.deadline is None or now <= attempt.deadline
+
+
 def start_or_resume_test_attempt(student, test):
     """
     Core function in Student app to start a new test attempt or resume an active one.
     Returns: (attempt, error_dict)
     """
     now = timezone.now()
-    if test.status not in ["PUBLISHED", "ONGOING"] or _is_test_past_due(test, now):
+    attempt = test.attempts.filter(student=student).first()
+    is_reopened_active = _is_reopened_attempt_active(attempt, now)
+
+    if not is_reopened_active and (test.status not in ["PUBLISHED", "ONGOING"] or _is_test_past_due(test, now)):
         return None, {
             "error": "The due date and submission window for this test have passed.",
             "status": "EXPIRED" if _is_test_past_due(test, now) else test.status,
@@ -304,8 +315,6 @@ def start_or_resume_test_attempt(student, test):
     calculated_deadline = now + timedelta(minutes=test_duration)
     test_end_dt = _get_test_end_datetime(test)
     safe_deadline = min(calculated_deadline, test_end_dt)
-
-    attempt = test.attempts.filter(student=student).first()
 
     if attempt:
         if attempt.status in ["SUBMITTED", "EVALUATED"]:
@@ -318,10 +327,14 @@ def start_or_resume_test_attempt(student, test):
                 attempt.deadline = safe_deadline
                 attempt.save(update_fields=["deadline"])
             elif now > attempt.deadline:
-                grade_student_attempt(attempt)
-                attempt.status = "SUBMITTED" if test.auto_submit_on_expiry else "TIMED_OUT"
                 attempt.submitted_at = attempt.deadline or now
-                attempt.save(update_fields=["status", "submitted_at"])
+                if test.auto_submit_on_expiry:
+                    attempt.status = "SUBMITTED"
+                    attempt.save(update_fields=["status", "submitted_at"])
+                    grade_student_attempt(attempt)
+                else:
+                    attempt.status = "TIMED_OUT"
+                    attempt.save(update_fields=["status", "submitted_at"])
                 return attempt, {"error": "Your test duration has expired.", "status": attempt.status}
     else:
         attempt = TestAttempt.objects.create(
@@ -367,23 +380,32 @@ def save_student_answer(attempt, question_id, data):
         return None, {"error": "This test attempt has already been submitted or closed."}
 
     now = timezone.now()
-    if _is_test_past_due(attempt.test, now) and attempt.status != "REOPENED":
-        grade_student_attempt(attempt)
-        attempt.status = "SUBMITTED" if attempt.test.auto_submit_on_expiry else "TIMED_OUT"
+    is_reopened = attempt.status == "REOPENED"
+    if _is_test_past_due(attempt.test, now) and not is_reopened:
         attempt.submitted_at = attempt.deadline or now
-        attempt.save(update_fields=["status", "submitted_at"])
+        if attempt.test.auto_submit_on_expiry:
+            attempt.status = "SUBMITTED"
+            attempt.save(update_fields=["status", "submitted_at"])
+            grade_student_attempt(attempt)
+        else:
+            attempt.status = "TIMED_OUT"
+            attempt.save(update_fields=["status", "submitted_at"])
         return None, {"error": "The due date for this test has passed. Answers can no longer be uploaded.", "status": attempt.status}
 
     test_duration = attempt.test.duration_minutes or 30
-    if attempt.deadline is None or attempt.deadline <= attempt.started_at:
+    if attempt.deadline is None or (not is_reopened and attempt.deadline <= attempt.started_at):
         test_end_dt = _get_test_end_datetime(attempt.test)
         attempt.deadline = min(now + timedelta(minutes=test_duration), test_end_dt)
         attempt.save(update_fields=["deadline"])
     elif now > attempt.deadline:
-        grade_student_attempt(attempt)
-        attempt.status = "SUBMITTED" if attempt.test.auto_submit_on_expiry else "TIMED_OUT"
         attempt.submitted_at = attempt.deadline or now
-        attempt.save(update_fields=["status", "submitted_at"])
+        if attempt.test.auto_submit_on_expiry:
+            attempt.status = "SUBMITTED"
+            attempt.save(update_fields=["status", "submitted_at"])
+            grade_student_attempt(attempt)
+        else:
+            attempt.status = "TIMED_OUT"
+            attempt.save(update_fields=["status", "submitted_at"])
         return None, {"error": "Time expired. Your test has been submitted.", "status": attempt.status}
 
     question = get_object_or_404(TestQuestion, id=question_id, test=attempt.test)
@@ -439,8 +461,9 @@ def get_student_test_attempt_result(attempt):
     Returns dict with scores, status, feedback, and question review (if permitted).
     """
     test = attempt.test
-    can_view_marks = test.results_published or attempt.status == "EVALUATED"
-    can_review_explanations = test.can_review_answers
+    is_finished = attempt.status in ["SUBMITTED", "EVALUATED", "TIMED_OUT"]
+    can_view_marks = bool(test.results_published and is_finished)
+    can_review_explanations = bool(test.can_review_answers and test.results_published and is_finished)
 
     questions_data = []
     if can_review_explanations:
@@ -510,7 +533,7 @@ class StudentTestListView(APIView):
 
         tests = Test.objects.filter(
             class_section=student.class_section,
-            status__in=["PUBLISHED", "ONGOING", "COMPLETED"]
+            status__in=["SCHEDULED", "PUBLISHED", "ONGOING", "COMPLETED"]
         ).select_related("subject", "teacher__user").prefetch_related("attempts").order_by("-test_date", "-start_time")
 
         serializer = StudentTestListSerializer(tests, many=True, context={"student": student})
@@ -528,6 +551,7 @@ class StudentTestDetailView(APIView):
 
         test = get_object_or_404(Test, pk=pk, class_section=student.class_section)
         attempt = test.attempts.filter(student=student).first()
+        is_reopened_active = _is_reopened_attempt_active(attempt)
 
         data = {
             "id": test.id,
@@ -546,7 +570,8 @@ class StudentTestDetailView(APIView):
             "questions_count": test.questions.count(),
             "attempt_status": attempt.status if attempt else "NOT_STARTED",
             "attempt_id": attempt.id if attempt else None,
-            "can_start": test.status in ["PUBLISHED", "ONGOING"],
+            "is_expired": _is_test_past_due(test) and not is_reopened_active,
+            "can_start": is_reopened_active or (test.status in ["PUBLISHED", "ONGOING"] and not _is_test_past_due(test)),
         }
         return Response(data)
 
@@ -648,10 +673,20 @@ class StudentCurrentAttemptView(APIView):
                 attempt.deadline = safe_deadline
                 attempt.save(update_fields=["deadline"])
             elif past_due or now > attempt.deadline:
-                grade_student_attempt(attempt)
-                attempt.status = "SUBMITTED" if test.auto_submit_on_expiry else "TIMED_OUT"
                 attempt.submitted_at = attempt.deadline or now
-                attempt.save(update_fields=["status", "submitted_at"])
+                if test.auto_submit_on_expiry:
+                    attempt.status = "SUBMITTED"
+                    attempt.save(update_fields=["status", "submitted_at"])
+                    grade_student_attempt(attempt)
+                else:
+                    attempt.status = "TIMED_OUT"
+                    attempt.save(update_fields=["status", "submitted_at"])
+        elif attempt.status == "REOPENED" and attempt.deadline and now > attempt.deadline:
+            attempt.submitted_at = attempt.deadline
+            attempt.status = "SUBMITTED" if test.auto_submit_on_expiry else "TIMED_OUT"
+            attempt.save(update_fields=["status", "submitted_at"])
+            if test.auto_submit_on_expiry:
+                grade_student_attempt(attempt)
 
         remaining = max(0, int((attempt.deadline - now).total_seconds()))
 

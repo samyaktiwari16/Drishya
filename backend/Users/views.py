@@ -41,7 +41,7 @@ from django.utils.http import (
     urlsafe_base64_decode,
 )
 
-from Management.models import Timetable, Notice
+from Management.models import Timetable, Notice, NoticeRead
 from Drishya.cache_utils import cache_get_or_set
 from .tasks import dispatch_email
 
@@ -115,7 +115,76 @@ class CommonNoticeView(APIView):
             build,
             timeout=120,
         )
-        return Response(data)
+
+        read_ids = set(
+            NoticeRead.objects.filter(user=request.user).values_list("notice_id", flat=True)
+        )
+        enriched = [
+            {**item, "is_read": item.get("id") in read_ids}
+            for item in data
+        ]
+        return Response(enriched)
+
+
+class MarkNoticesReadView(APIView):
+    """Marks specific or all active notices as read for the authenticated user."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        notice_ids = request.data.get("notice_ids")
+        single_id = request.data.get("notice_id")
+        mark_all = bool(request.data.get("mark_all"))
+
+        active_qs = Notice.objects.filter(is_active=True)
+
+        target_ids = []
+        if single_id is not None:
+            try:
+                target_ids.append(int(single_id))
+            except (TypeError, ValueError):
+                pass
+        if isinstance(notice_ids, list):
+            for nid in notice_ids:
+                try:
+                    target_ids.append(int(nid))
+                except (TypeError, ValueError):
+                    pass
+
+        if target_ids and not mark_all:
+            qs = active_qs.filter(id__in=target_ids)
+        else:
+            qs = active_qs
+
+        valid_ids = list(qs.values_list("id", flat=True))
+        if valid_ids:
+            already_read = set(
+                NoticeRead.objects.filter(
+                    user=request.user,
+                    notice_id__in=valid_ids,
+                ).values_list("notice_id", flat=True)
+            )
+            to_create = [
+                NoticeRead(notice_id=nid, user=request.user)
+                for nid in valid_ids
+                if nid not in already_read
+            ]
+            if to_create:
+                NoticeRead.objects.bulk_create(to_create, ignore_conflicts=True)
+
+        total_active = active_qs.count()
+        total_read = NoticeRead.objects.filter(
+            user=request.user,
+            notice__is_active=True,
+        ).count()
+
+        return Response(
+            {
+                "marked_count": len(valid_ids),
+                "unread_count": max(0, total_active - total_read),
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 def _otp_cache_key(user_id: int) -> str:

@@ -447,9 +447,121 @@ class MailCacheAuthEnhancementTests(TestCase):
                 self.assertEqual(res_ok.data["username"], "stud_mail")
 
     def test_dashboard_stats_caching_and_vary_header(self):
+        self.client.force_authenticate(user=self.teacher_user)
         res1 = self.client.get("/management/stats/")
         self.assertEqual(res1.status_code, status.HTTP_200_OK)
         self.assertIn("Vary", res1.headers)
         res2 = self.client.get("/management/stats/")
         self.assertEqual(res2.status_code, status.HTTP_200_OK)
         self.assertEqual(res1.data, res2.data)
+
+    def test_teacher_assignment_given_sends_celery_email_to_students(self):
+        from datetime import timedelta
+        from django.core import mail
+        from django.test import override_settings
+        from django.utils import timezone
+
+        self.teacher_profile.assigned_subjects.add(self.subject)
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+            CELERY_TASK_ALWAYS_EAGER=True,
+        ):
+            mail.outbox.clear()
+            self.client.force_authenticate(user=self.teacher_user)
+            res = self.client.post("/teacher/assignments/create/", {
+                "title": "Laws of Motion HW",
+                "description": "Solve Q1 to Q10",
+                "subject": self.subject.id,
+                "class_section": self.class_sec.id,
+                "due_date": (timezone.now() + timedelta(days=3)).isoformat(),
+            })
+            self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+            self.assertTrue(
+                any(
+                    "New Assignment Posted: Laws of Motion HW" in m.subject
+                    and self.student_user.email in m.to
+                    for m in mail.outbox
+                )
+            )
+
+
+class RoleBasedUserRateThrottleTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.client = APIClient()
+        self.principal = User.objects.create_user(username="thr_prin", password="Password123!", role="PRINCIPAL")
+        self.management = User.objects.create_user(username="thr_mgmt", password="Password123!", role="MANAGEMENT")
+        self.teacher = User.objects.create_user(username="thr_teach", password="Password123!", role="TEACHER")
+        self.librarian = User.objects.create_user(username="thr_lib", password="Password123!", role="LIBRARIAN")
+        self.student = User.objects.create_user(username="thr_stud", password="Password123!", role="STUDENT")
+
+    def tearDown(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def _assert_limit(self, user, limit):
+        self.client.force_authenticate(user=user)
+        for idx in range(limit):
+            res = self.client.get("/users/profile/")
+            self.assertNotEqual(
+                res.status_code,
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                msg=f"{user.role} throttled early at request {idx + 1}/{limit}",
+            )
+        blocked = self.client.get("/users/profile/")
+        self.assertEqual(blocked.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_role_hourly_throttle_limits(self):
+        self._assert_limit(self.student, 50)
+        self._assert_limit(self.teacher, 100)
+        self._assert_limit(self.librarian, 100)
+        self._assert_limit(self.management, 200)
+        self._assert_limit(self.principal, 200)
+
+
+class NoticeVisibilityAndReadStateTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        from Management.models import Notice
+
+        cache.clear()
+        self.client = APIClient()
+        self.student3 = User.objects.create_user(username="student3_test", password="Password123!", role="STUDENT")
+        self.teacher = User.objects.create_user(username="teacher_notice_test", password="Password123!", role="TEACHER")
+        self.notice1 = Notice.objects.create(title="Holiday", description="Dussehra holiday tomorrow.", is_active=True)
+        self.notice2 = Notice.objects.create(title="NCC", description="NCC selection tomorrow.", is_active=True)
+
+    def tearDown(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_student_sees_active_notices_and_per_user_mark_read(self):
+        self.client.force_authenticate(user=self.student3)
+        res = self.client.get("/users/notices/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data), 2)
+        self.assertTrue(all(item["is_read"] is False for item in res.data))
+
+        # Mark one notice read -> 1 unread remains
+        mark_one = self.client.post("/users/notices/mark-read/", {"notice_id": self.notice1.id})
+        self.assertEqual(mark_one.status_code, status.HTTP_200_OK)
+        self.assertEqual(mark_one.data["unread_count"], 1)
+
+        # Mark all read -> 0 unread remain for student3
+        mark_all = self.client.post("/users/notices/mark-read/", {"mark_all": True})
+        self.assertEqual(mark_all.status_code, status.HTTP_200_OK)
+        self.assertEqual(mark_all.data["unread_count"], 0)
+
+        res_after = self.client.get("/users/notices/")
+        self.assertEqual(res_after.status_code, status.HTTP_200_OK)
+        self.assertTrue(all(item["is_read"] is True for item in res_after.data))
+
+        # Teacher still sees both notices as unread
+        self.client.force_authenticate(user=self.teacher)
+        res_teacher = self.client.get("/users/notices/")
+        self.assertEqual(res_teacher.status_code, status.HTTP_200_OK)
+        self.assertTrue(all(item["is_read"] is False for item in res_teacher.data))

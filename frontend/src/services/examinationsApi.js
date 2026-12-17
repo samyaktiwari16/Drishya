@@ -51,6 +51,16 @@ export const examinationsApi = {
     api.get(`${BASE}/management/analytics/`, { params }),
   getStudentAcademicDetail: (studentId) =>
     api.get(`${BASE}/management/student-analytics/${studentId}/`),
+
+  // ─── Auto-Generated Report-Card Remarks APIs ──────────────────────────────
+  getReportCardRemarks: (params = {}) =>
+    api.get(`${BASE}/remarks/`, { params }),
+  generateReportCardRemarks: (data) =>
+    api.post(`${BASE}/remarks/generate/`, data),
+  approveReportCardRemark: (remarkId, data) =>
+    api.post(`${BASE}/remarks/${remarkId}/approve/`, data),
+  publishBulkReportCardRemarks: (data) =>
+    api.post(`${BASE}/remarks/publish-bulk/`, data),
 };
 
 export default examinationsApi;

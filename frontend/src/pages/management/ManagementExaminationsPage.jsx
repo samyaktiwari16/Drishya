@@ -98,20 +98,26 @@ export default function ManagementExaminationsPage() {
 
   // Filtered Tests
   const filteredTests = useMemo(() => {
+    const selectedClassObj = classesList.find((c) => String(c.id) === String(classFilter));
+    const selectedClassLabel = selectedClassObj ? `${selectedClassObj.standard} - ${selectedClassObj.section}` : "";
+
     return tests.filter((t) => {
       if (statusFilter && t.status !== statusFilter) return false;
-      if (classFilter && String(t.class_section) !== String(classFilter)) return false;
+      if (classFilter) {
+        const clsStr = String(t.class_section_name || t.class_section || "");
+        if (clsStr !== String(classFilter) && clsStr !== selectedClassLabel) return false;
+      }
       if (search) {
         const q = search.toLowerCase();
         const matchTitle = t.title?.toLowerCase().includes(q);
-        const matchSubj = t.subject_name?.toLowerCase().includes(q);
-        const matchTeacher = t.teacher_name?.toLowerCase().includes(q);
-        const matchClass = t.class_section_name?.toLowerCase().includes(q);
+        const matchSubj = (t.subject_name || t.subject || "").toLowerCase().includes(q);
+        const matchTeacher = (t.teacher_name || t.teacher || "").toLowerCase().includes(q);
+        const matchClass = (t.class_section_name || t.class_section || "").toLowerCase().includes(q);
         if (!matchTitle && !matchSubj && !matchTeacher && !matchClass) return false;
       }
       return true;
     });
-  }, [tests, statusFilter, classFilter, search]);
+  }, [tests, statusFilter, classFilter, search, classesList]);
 
   // View Test Submissions
   const handleOpenDetails = async (test) => {
@@ -239,7 +245,7 @@ export default function ManagementExaminationsPage() {
               <div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">School Pass Rate</p>
                 <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
-                  {analytics?.pass_percentage ? `${analytics.pass_percentage}%` : "88.5%"}
+                  {analytics?.pass_percentage != null ? `${analytics.pass_percentage}%` : "0%"}
                 </p>
                 <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
                   Overall institutional benchmark
@@ -330,14 +336,16 @@ export default function ManagementExaminationsPage() {
                         {t.title}
                       </td>
                       <td className="px-4 py-3.5 font-semibold text-slate-700 dark:text-slate-300">
-                        {t.class_section_name}
+                        {t.class_section_name || t.class_section}
                       </td>
                       <td className="px-4 py-3.5 font-semibold text-emerald-700 dark:text-emerald-400">
-                        {t.subject_name} ({t.subject_code})
+                        {t.subject_name || t.subject}
+                        {t.subject_code ? ` (${t.subject_code})` : ""}
                       </td>
-                      <td className="px-4 py-3.5 text-slate-600 dark:text-slate-300">{t.teacher_name}</td>
+                      <td className="px-4 py-3.5 text-slate-600 dark:text-slate-300">{t.teacher_name || t.teacher}</td>
                       <td className="px-4 py-3.5 text-slate-500 whitespace-nowrap">
-                        {t.test_date} ({t.start_time?.substring(0, 5)} - {t.end_time?.substring(0, 5)})
+                        {t.test_date} ({t.start_time?.substring(0, 5)}
+                        {t.end_time ? ` - ${t.end_time.substring(0, 5)}` : ""})
                       </td>
                       <td className="px-4 py-3.5 text-center font-bold">
                         {t.total_marks || "0"}
@@ -403,7 +411,7 @@ export default function ManagementExaminationsPage() {
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">{selectedTest.title}</h3>
                   <p className="text-xs text-slate-500">
-                    {selectedTest.class_section_name} • {selectedTest.subject_name} • Faculty: {selectedTest.teacher_name}
+                    {selectedTest.class_section_name || selectedTest.class_section} • {selectedTest.subject_name || selectedTest.subject} • Faculty: {selectedTest.teacher_name || selectedTest.teacher}
                   </p>
                 </div>
               </div>
@@ -484,10 +492,10 @@ export default function ManagementExaminationsPage() {
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right">
-                            {sub.attempt_id || sub.id ? (
+                            {sub.attempt_id ? (
                               <button
                                 type="button"
-                                onClick={() => handleInspectStudentSubmission(selectedTest.id, sub.attempt_id || sub.id)}
+                                onClick={() => handleInspectStudentSubmission(selectedTest.id, sub.attempt_id)}
                                 className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 px-2 py-1 text-xs font-bold transition-colors"
                               >
                                 <Eye size={12} />

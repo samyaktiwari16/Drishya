@@ -37,16 +37,24 @@ import {
   Eye,
   Check,
   Video,
+  MessageSquareQuote,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import api from "../../services/api";
 import examinationsApi from "../../services/examinationsApi";
+import {
+  fetchNotices,
+  getLocalReadNoticeIds,
+  getUnreadNoticeCount,
+  subscribeNoticesRead,
+} from "../../services/noticesApi";
 import studentIllustration from "../../assets/student_illustration.jpg";
 import Sidebar from "../../components/Sidebar";
 import ThemeToggle from "../../components/ThemeToggle";
 import Modal from "../../components/Modal";
 import DashboardFooter from "../../components/DashboardFooter";
+import { SectionDivider } from "../../components/UIComponents";
 
 const ENDPOINTS = {
   profile: "/student/myprofile/",
@@ -54,12 +62,13 @@ const ENDPOINTS = {
   marks: "/student/my-marks/",
   timetable: "/student/timetable/",
   notices: "/users/notices/",
-  attendance: "/student/attendance/",
+  attendance: "/attendance/student/my-summary/",
 };
 
 function getList(data) {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.results)) return data.results;
+  if (Array.isArray(data?.timetable)) return data.timetable;
   if (Array.isArray(data?.data)) return data.data;
   return [];
 }
@@ -89,8 +98,13 @@ export default function StudentDashboard() {
     timetable: [],
     notices: [],
     attendance: [],
+    attendanceSummary: null,
     tests: [],
+    reportRemarks: [],
   });
+  const [, setNoticeReadTick] = useState(0);
+
+  useEffect(() => subscribeNoticesRead(() => setNoticeReadTick((t) => t + 1)), []);
 
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -123,8 +137,9 @@ export default function StudentDashboard() {
 
     const entries = Object.entries(ENDPOINTS);
     const results = await Promise.allSettled([
-      ...entries.map(([, url]) => api.get(url)),
+      ...entries.map(([key, url]) => (key === "notices" ? fetchNotices(url) : api.get(url))),
       examinationsApi.getStudentTests().catch(() => ({ data: [] })),
+      examinationsApi.getReportCardRemarks().catch(() => ({ data: { results: [] } })),
     ]);
 
     const nextData = {
@@ -134,7 +149,9 @@ export default function StudentDashboard() {
       timetable: [],
       notices: [],
       attendance: [],
+      attendanceSummary: null,
       tests: [],
+      reportRemarks: [],
     };
     const nextErrors = {};
 
@@ -144,6 +161,9 @@ export default function StudentDashboard() {
         const responseData = res.value.data;
         if (key === "profile") {
           nextData.profile = responseData;
+        } else if (key === "attendance") {
+          nextData.attendanceSummary = responseData?.stats || null;
+          nextData.attendance = getList(responseData);
         } else {
           nextData[key] = getList(responseData);
         }
@@ -156,6 +176,12 @@ export default function StudentDashboard() {
     const testsRes = results[entries.length];
     if (testsRes && testsRes.status === "fulfilled") {
       nextData.tests = getList(testsRes.value.data);
+    }
+
+    // Teacher-approved published report-card remarks
+    const remRes = results[entries.length + 1];
+    if (remRes && remRes.status === "fulfilled") {
+      nextData.reportRemarks = getList(remRes.value.data);
     }
 
     setData(nextData);
@@ -274,7 +300,9 @@ export default function StudentDashboard() {
   const classTeacherName = profile?.class_teacher_name || "Unassigned";
 
   const attendancePercentage =
-    data.attendance.length > 0
+    data.attendanceSummary?.attendance_percentage != null
+      ? Math.round(Number(data.attendanceSummary.attendance_percentage))
+      : data.attendance.length > 0
       ? Math.round(
         (data.attendance.filter(
           (item) =>
@@ -285,6 +313,8 @@ export default function StudentDashboard() {
         100
       )
       : null;
+
+  const unreadNoticesCount = getUnreadNoticeCount(data.notices);
 
   const pendingAssignments = data.assignments.filter((item) => {
     const status = item.status?.toUpperCase();
@@ -342,7 +372,7 @@ export default function StudentDashboard() {
             </div>
 
             <Link
-              to="/student/assignments-marks"
+              to="/student/assignments"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
             >
               <ClipboardList size={14} className="text-emerald-600 dark:text-emerald-400" />
@@ -376,12 +406,12 @@ export default function StudentDashboard() {
             <Link
               to="/notifications"
               className="relative rounded-xl border border-slate-200 dark:border-slate-800 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-              title="Notices"
+              title={unreadNoticesCount > 0 ? `${unreadNoticesCount} unread notices` : "Notices"}
             >
               <Bell size={18} />
-              {data.notices.length > 0 && (
+              {unreadNoticesCount > 0 && (
                 <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white">
-                  {data.notices.length}
+                  {unreadNoticesCount}
                 </span>
               )}
             </Link>
@@ -500,6 +530,8 @@ export default function StudentDashboard() {
             </div>
           </div>
 
+          <SectionDivider />
+
           {/* Metric Strip for Student - Staggered Reveal */}
           <section aria-label="Student Metrics" className="gsap-stagger-group grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {/* Metric 1: ATTENDANCE */}
@@ -589,6 +621,8 @@ export default function StudentDashboard() {
               </div>
             </div>
           </section>
+
+          <SectionDivider />
 
           {/* PROFILE & ASSIGNMENTS ROW */}
           <div className="grid gap-6 lg:grid-cols-12">
@@ -770,12 +804,14 @@ export default function StudentDashboard() {
 
               <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                 <span>Pending Tasks: <strong className="text-amber-600 dark:text-amber-400">{pendingAssignments.length}</strong></span>
-                <Link to="/student/assignments-marks" className="font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 inline-flex items-center gap-1">
+                <Link to="/student/assignments" className="font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 inline-flex items-center gap-1">
                   All Assignments & Grades <ChevronRight size={14} />
                 </Link>
               </div>
             </div>
           </div>
+
+          <SectionDivider />
 
           {/* ONLINE EXAMINATIONS & ANSWER GENERATED QUESTIONS SECTION */}
           <div id="examinations-section" data-offset="34" className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
@@ -896,6 +932,8 @@ export default function StudentDashboard() {
             </div>
           </div>
 
+          <SectionDivider />
+
           {/* MARKS & ACADEMIC PERFORMANCE SECTION */}
           <div id="marks-section" data-offset="34" className="gsap-parallax-reveal rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -913,13 +951,31 @@ export default function StudentDashboard() {
                 </div>
               </div>
               <Link
-                to="/student/assignments-marks"
+                to="/student/assignments"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
               >
                 <span>Full Gradebook</span>
                 <ChevronRight size={14} />
               </Link>
             </div>
+
+            {/* Official Teacher-Approved Report-Card Remarks */}
+            {data.reportRemarks.length > 0 && (
+              <div className="mt-5 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-50/75 via-white to-teal-50/60 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/30 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                    <MessageSquareQuote size={14} />
+                    Official Report-Card Remark ({data.reportRemarks[0].term_label})
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Approved by {data.reportRemarks[0].approved_by_name || "Class Teacher"}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-medium leading-relaxed text-slate-800 dark:text-slate-100">
+                  &ldquo;{data.reportRemarks[0].teacher_remark}&rdquo;
+                </p>
+              </div>
+            )}
 
             <div className="mt-5 grid gap-6 lg:grid-cols-2">
               {/* Test Marks Sub-card */}
@@ -1025,6 +1081,8 @@ export default function StudentDashboard() {
             </div>
           </div>
 
+          <SectionDivider />
+
           {/* TIMETABLE & NOTICES ROW */}
           <div className="gsap-stagger-group grid gap-6 lg:grid-cols-12">
             {/* Timetable Preview (6 cols) */}
@@ -1123,27 +1181,52 @@ export default function StudentDashboard() {
                 </div>
 
                 <div className="mt-5 space-y-3">
-                  {data.notices.length === 0 ? (
+                  {errors.notices ? (
+                    <div className="rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/70 dark:bg-rose-950/30 p-4 text-center text-xs text-rose-700 dark:text-rose-300 space-y-2">
+                      <p>{errors.notices}</p>
+                      <button
+                        type="button"
+                        onClick={loadDashboard}
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-500 transition-colors"
+                      >
+                        <RefreshCw size={12} />
+                        Retry
+                      </button>
+                    </div>
+                  ) : data.notices.length === 0 ? (
                     <p className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
                       No active announcements for students.
                     </p>
                   ) : (
-                    data.notices.slice(0, 3).map((n) => (
-                      <div
-                        key={n.id}
-                        className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-4 hover:bg-slate-100/60 dark:hover:bg-slate-800 transition-colors"
-                      >
-                        <span className="rounded-md bg-emerald-100 dark:bg-emerald-950/80 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 border border-emerald-200/40 dark:border-emerald-800">
-                          Notice #{n.id}
-                        </span>
-                        <h4 className="mt-1.5 text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
-                          {n.title}
-                        </h4>
-                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
-                          {n.description || n.content}
-                        </p>
-                      </div>
-                    ))
+                    (() => {
+                      const localReadIds = getLocalReadNoticeIds();
+                      return data.notices.slice(0, 3).map((n) => {
+                        const isRead = Boolean(n.is_read) || localReadIds.has(Number(n.id));
+                        return (
+                          <div
+                            key={n.id}
+                            className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-4 hover:bg-slate-100/60 dark:hover:bg-slate-800 transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="rounded-md bg-emerald-100 dark:bg-emerald-950/80 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 border border-emerald-200/40 dark:border-emerald-800">
+                                Notice #{n.id}
+                              </span>
+                              {!isRead && (
+                                <span className="rounded-full bg-rose-100 dark:bg-rose-950/60 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/60">
+                                  Unread
+                                </span>
+                              )}
+                            </div>
+                            <h4 className="mt-1.5 text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
+                              {n.title}
+                            </h4>
+                            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                              {n.description || n.content}
+                            </p>
+                          </div>
+                        );
+                      });
+                    })()
                   )}
                 </div>
               </div>

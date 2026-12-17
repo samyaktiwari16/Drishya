@@ -189,7 +189,7 @@ export default function StudentTestTakingPage() {
 
     toast.warning("Time expired! Your test is being automatically submitted.");
 
-    // Flush any pending save timeout
+    // Flush any pending debounced answer directly from latest refs before submitting
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = null;
@@ -197,17 +197,34 @@ export default function StudentTestTakingPage() {
 
     setSubmitting(true);
     try {
-      await examinationsApi.submitAttempt(currentAttempt.id);
+      const latestAnswers = answersRef.current || {};
+      const allAnswersPayload = Object.entries(latestAnswers).map(([qId, ansObj]) => ({
+        question_id: Number(qId),
+        selected_option_ids: ansObj?.selected_option_ids || [],
+        text_response: ansObj?.text_response || "",
+        numerical_response: ansObj?.numerical_response !== "" ? ansObj?.numerical_response : null,
+        json_response: ansObj?.json_response || {},
+      }));
+      if (allAnswersPayload.length > 0) {
+        await examinationsApi.saveAnswer(currentAttempt.id, { answers: allAnswersPayload }).catch(() => {});
+      }
+
+      const subRes = await examinationsApi.submitAttempt(currentAttempt.id);
       setSubmittedResult({
         timedOut: true,
-        message: "Your time expired. Your test has been automatically submitted and recorded.",
+        message: subRes.data?.message || "Your time expired. Your test has been automatically submitted and recorded.",
       });
     } catch (err) {
-      // If server already marked submitted or timed out, gracefully transition to completed view
-      setSubmittedResult({
-        timedOut: true,
-        message: "Your time expired. All answered questions have been evaluated and recorded.",
-      });
+      const alreadyDone = err.response?.data?.already_submitted;
+      if (alreadyDone) {
+        setSubmittedResult({
+          timedOut: true,
+          message: "Your time expired. Your answers have been recorded.",
+        });
+      } else {
+        autoSubmittedRef.current = false;
+        toast.error(err.response?.data?.error || "Auto-submit could not complete. Please click Submit Test.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -681,10 +698,11 @@ export default function StudentTestTakingPage() {
                     <label className="text-xs font-semibold text-slate-500 block">
                       Enter words for each blank:
                     </label>
-                    {((currentQuestion.accepted_blanks && currentQuestion.accepted_blanks.length > 0)
-                      ? currentQuestion.accepted_blanks
-                      : [1]
-                    ).map((_, bIdx) => {
+                    {Array.from({
+                      length:
+                        currentQuestion.blanks_count ||
+                        (currentQuestion.accepted_blanks?.length > 0 ? currentQuestion.accepted_blanks.length : 1),
+                    }).map((_, bIdx) => {
                       const curBlanks = currentAns?.json_response?.blanks || [];
 
                       return (

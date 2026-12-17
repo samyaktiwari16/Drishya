@@ -15,9 +15,11 @@ import {
   TrendingUp,
   FileUp,
   Sparkles,
+  MessageSquareQuote,
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../../services/api";
+import examinationsApi from "../../services/examinationsApi";
 import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import StatCard from "../../components/StatCard";
@@ -33,6 +35,7 @@ export default function StudentAssignmentsMarksPage() {
   // Data states
   const [assignments, setAssignments] = useState([]);
   const [marks, setMarks] = useState([]);
+  const [reportRemarks, setReportRemarks] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Submission Modal state
@@ -44,9 +47,10 @@ export default function StudentAssignmentsMarksPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [assignRes, marksRes] = await Promise.allSettled([
+      const [assignRes, marksRes, remarksRes] = await Promise.allSettled([
         api.get("/student/assignments/"),
         api.get("/student/my-marks/"),
+        examinationsApi.getReportCardRemarks().catch(() => ({ data: { results: [] } })),
       ]);
 
       if (assignRes.status === "fulfilled") {
@@ -58,7 +62,12 @@ export default function StudentAssignmentsMarksPage() {
         const loadedMarks = Array.isArray(marksRes.value.data) ? marksRes.value.data : marksRes.value.data?.results || [];
         setMarks(loadedMarks);
       }
-    } catch (err) {
+
+      if (remarksRes.status === "fulfilled") {
+        const remList = remarksRes.value?.data?.results || [];
+        setReportRemarks(Array.isArray(remList) ? remList : []);
+      }
+    } catch {
       toast.error("Failed to load student academic records.");
     } finally {
       setLoading(false);
@@ -134,7 +143,7 @@ export default function StudentAssignmentsMarksPage() {
       return assignments.filter((a) => a.status === "PENDING");
     }
     if (assignFilter === "SUBMITTED") {
-      return assignments.filter((a) => a.status === "SUBMITTED");
+      return assignments.filter((a) => a.status === "SUBMITTED" || a.status === "GRADED");
     }
     return assignments;
   }, [assignments, assignFilter]);
@@ -167,7 +176,7 @@ export default function StudentAssignmentsMarksPage() {
   }, [marks]);
 
   const pendingCount = assignments.filter((a) => a.status === "PENDING").length;
-  const submittedCount = assignments.filter((a) => a.status === "SUBMITTED").length;
+  const submittedCount = assignments.filter((a) => a.status === "SUBMITTED" || a.status === "GRADED").length;
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -295,14 +304,22 @@ export default function StudentAssignmentsMarksPage() {
 
                               <span
                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                                  isSubmitted
+                                  a.status === "GRADED"
+                                    ? "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
+                                    : isSubmitted
                                     ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                                     : isOverdue
                                     ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
                                     : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
                                 }`}
                               >
-                                {isSubmitted ? "Submitted" : isOverdue ? "Overdue" : "Pending"}
+                                {a.status === "GRADED"
+                                  ? `Graded: ${a.marks_obtained}/${a.max_marks || 100}`
+                                  : isSubmitted
+                                  ? "Submitted"
+                                  : isOverdue
+                                  ? "Overdue"
+                                  : "Pending"}
                               </span>
                             </div>
 
@@ -343,6 +360,20 @@ export default function StudentAssignmentsMarksPage() {
                                   })}
                                 </span>
                               </div>
+
+                              {a.marks_obtained != null && (
+                                <div className="flex items-center justify-between pt-1">
+                                  <span className="font-semibold text-teal-700 dark:text-teal-400">Score:</span>
+                                  <span className="font-bold text-teal-700 dark:text-teal-300">
+                                    {a.marks_obtained} / {a.max_marks || 100}
+                                  </span>
+                                </div>
+                              )}
+                              {a.remarks && (
+                                <p className="text-[11px] italic text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-lg px-2 py-1">
+                                  &ldquo;{a.remarks}&rdquo;
+                                </p>
+                              )}
                             </div>
                           </div>
 
@@ -402,6 +433,60 @@ export default function StudentAssignmentsMarksPage() {
               {/* TAB 2: MY TEST MARKS & REPORT CARD */}
               {activeTab === "marks" && (
                 <div className="space-y-4">
+                  {/* Teacher-Approved Report-Card Remarks */}
+                  {reportRemarks.length > 0 && (
+                    <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-50/80 via-white to-teal-50/70 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/30 p-5 shadow-xs space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                          <MessageSquareQuote size={16} className="text-emerald-600 dark:text-emerald-400" />
+                          <span>Official Report-Card Remarks</span>
+                        </h3>
+                        <Badge variant="emerald">Teacher Approved</Badge>
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {reportRemarks.map((rem) => {
+                          const snap = rem.stats_snapshot || {};
+                          const hl = snap.highlights || {};
+                          return (
+                            <div
+                              key={rem.id}
+                              className="rounded-xl border border-emerald-200/70 dark:border-emerald-800/60 bg-white/90 dark:bg-slate-900/90 p-4 space-y-2"
+                            >
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">
+                                  {rem.term_label}
+                                </span>
+                                <span className="text-slate-400">
+                                  Approved by {rem.approved_by_name || "Instructor"}
+                                </span>
+                              </div>
+                              <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 font-medium">
+                                &ldquo;{rem.teacher_remark}&rdquo;
+                              </p>
+                              <div className="flex flex-wrap gap-1.5 pt-1 text-[10px]">
+                                {snap.overall_percentage != null && (
+                                  <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 font-semibold text-slate-700 dark:text-slate-300">
+                                    Overall: {snap.overall_percentage}%
+                                  </span>
+                                )}
+                                {hl.best_improved && (
+                                  <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                                    +{hl.best_improved.delta}% in {hl.best_improved.subject}
+                                  </span>
+                                )}
+                                {hl.focus_subject && (
+                                  <span className="rounded-md bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                                    Focus: {hl.focus_subject.subject}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white">

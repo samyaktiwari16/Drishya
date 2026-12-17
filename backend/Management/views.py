@@ -3,7 +3,6 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.permissions import AllowAny         # After testing remove this
 
 from Users.permission import IsManagement, CanPublishNotice, CanRegisterStudent
 from django.shortcuts import get_object_or_404
@@ -71,6 +70,7 @@ class StudentRegisterView(APIView):
 
         if serializer.is_valid():
             student = serializer.save()
+            bump_cache_version("mgmt_stats")
 
             return Response(
                 {
@@ -96,7 +96,7 @@ class StaffRegisterView(APIView):
     - Management Staff (registered by Head Management)
     - Head Management (registered exclusively by Principal)
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated, IsManagement]
 
     def post(self, request):
         serializer = StaffRegisterSerializer(
@@ -106,6 +106,7 @@ class StaffRegisterView(APIView):
 
         if serializer.is_valid():
             result = serializer.save()
+            bump_cache_version("mgmt_stats")
             return Response(
                 {
                     "message": f"{result['role'].replace('_', ' ').title()} registered successfully",
@@ -126,8 +127,8 @@ class ClassSectionListCreateView(APIView):
 
     def get_permissions(self):
         if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsManagement()]
 
     def get(self, request):
         class_sections = ClassSection.objects.select_related(
@@ -149,6 +150,7 @@ class ClassSectionListCreateView(APIView):
 
         if serializer.is_valid():
             serializer.save()
+            bump_cache_version("mgmt_stats")
 
             return Response(
                 serializer.data,
@@ -163,7 +165,10 @@ class ClassSectionListCreateView(APIView):
 
 class ClassSectionDetailView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsManagement()]
 
     def get_object(self, pk):   # Helper method to retrieve the class section object by primary key
         try:
@@ -245,7 +250,14 @@ class ClassSectionDetailView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        class_section.delete()
+        try:
+            class_section.delete()
+        except Exception:
+            return Response(
+                {"detail": "Cannot delete class section while students, subjects, tests, or timetable slots depend on it."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        bump_cache_version("mgmt_stats")
 
         return Response(
             {"detail": "Class section deleted successfully."},
@@ -254,7 +266,7 @@ class ClassSectionDetailView(APIView):
 
 
 class DeactivateClassSectionView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsManagement]
 
     def patch(self, request, pk):
         try:
@@ -278,8 +290,8 @@ class SubjectListCreateView(APIView):
 
     def get_permissions(self):
         if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsManagement()]
 
     def get(self, request):
         subjects = Subject.objects.all()
@@ -298,6 +310,7 @@ class SubjectListCreateView(APIView):
 
         if serializer.is_valid():
             serializer.save()
+            bump_cache_version("mgmt_stats")
 
             return Response(
                 serializer.data,
@@ -312,7 +325,10 @@ class SubjectListCreateView(APIView):
 
 class SubjectDetailView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsManagement()]
 
     def get_object(self, pk):
         try:
@@ -392,7 +408,14 @@ class SubjectDetailView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        subject.delete()
+        try:
+            subject.delete()
+        except Exception:
+            return Response(
+                {"detail": "Cannot delete subject while tests, assignments, or timetable entries reference it."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        bump_cache_version("mgmt_stats")
 
         return Response(
             {"detail": "Subject deleted successfully."},
@@ -404,8 +427,8 @@ class TeacherClassSubjectListCreateView(APIView):
 
     def get_permissions(self):
         if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsManagement()]
 
     def get(self, request):
 
@@ -439,6 +462,7 @@ class TeacherClassSubjectListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
 
         serializer.save()
+        bump_cache_version("mgmt_stats")
 
         return Response(
             serializer.data,
@@ -448,11 +472,14 @@ class TeacherClassSubjectListCreateView(APIView):
 
 class TeacherClassSubjectDetailView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsManagement()]
 
     def get(self, request, pk):
 
-        assignment = self.get_object_or_404(
+        assignment = get_object_or_404(
             TeacherClassSubject,
             pk=pk
         )
@@ -508,6 +535,7 @@ class TeacherClassSubjectDetailView(APIView):
         )
 
         assignment.delete()
+        bump_cache_version("mgmt_stats")
 
         return Response(
             {"detail": "Teacher subject assignment deleted successfully."},
@@ -519,8 +547,8 @@ class TimetableListCreateView(APIView):
 
     def get_permissions(self):
         if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsManagement()]
 
     def get(self, request):
         timetable = Timetable.objects.select_related(
@@ -569,7 +597,10 @@ class TimetableListCreateView(APIView):
 
 class TimetableDetailView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsManagement()]
 
     def get(self, request, pk):
 
@@ -666,7 +697,7 @@ class NoticeListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
 
         serializer.save(
-            created_by=request.user
+            created_by=getattr(request.user, "management_profile", None)
         )
         bump_cache_version("notices")
 
@@ -678,7 +709,10 @@ class NoticeListCreateView(APIView):
 
 class NoticeDetailView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), CanPublishNotice()]
 
     def get(self, request, pk):
 
@@ -750,10 +784,7 @@ class NoticeDetailView(APIView):
 
 class TeacherListView(APIView):
 
-    def get_permissions(self):
-        if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         teachers = TeacherProfile.objects.select_related(
@@ -780,7 +811,7 @@ class TeacherListView(APIView):
 
 class TeacherAssignSubjectsView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsManagement]
 
     def get(self, request, pk):
         teacher = get_object_or_404(TeacherProfile, pk=pk)
@@ -821,7 +852,7 @@ class TeacherAssignSubjectsView(APIView):
 
 
 class TeacherAssignClassesView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsManagement]
 
     def get(self, request, pk):
         teacher = get_object_or_404(TeacherProfile, pk=pk)
@@ -872,7 +903,7 @@ class TeacherAssignClassesView(APIView):
 
 
 class ClassSectionAssignTeachersView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsManagement]
 
     def get(self, request, pk):
         class_section = get_object_or_404(ClassSection, pk=pk)
@@ -909,7 +940,7 @@ class ClassSectionAssignTeachersView(APIView):
 
 
 class SubjectAssignTeachersView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsManagement]
 
     def get(self, request, pk):
         subject = get_object_or_404(Subject, pk=pk)
@@ -948,10 +979,7 @@ class SubjectAssignTeachersView(APIView):
 
 
 class StudentListView(APIView):
-    def get_permissions(self):
-        if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         students = StudentProfile.objects.select_related(
@@ -978,10 +1006,7 @@ class StudentListView(APIView):
 
 
 class ManagementStaffListView(APIView):
-    def get_permissions(self):
-        if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         staff = ManagementProfile.objects.select_related("user").all().order_by("employee_id")
@@ -1007,10 +1032,7 @@ class ManagementStaffListView(APIView):
 
 
 class LibrarianListView(APIView):
-    def get_permissions(self):
-        if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
 
@@ -1029,10 +1051,7 @@ class LibrarianListView(APIView):
 
 
 class DashboardStatsView(APIView):
-    def get_permissions(self):
-        if self.request.method == "GET":
-            return [AllowAny()]
-        return [IsAuthenticated()]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         def build():

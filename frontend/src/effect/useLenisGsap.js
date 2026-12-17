@@ -121,10 +121,32 @@ export function useLenisGsap(containerRef, deps = []) {
         );
       });
 
+      const vh = typeof window !== "undefined" ? window.innerHeight || 800 : 800;
+      const isInOrAboveViewport = (el) => {
+        if (!el || typeof el.getBoundingClientRect !== "function") return true;
+        return el.getBoundingClientRect().top <= vh * 0.98;
+      };
+
       // D) Staggered Reveal by Group (.gsap-stagger-group -> .gsap-stagger-item)
       gsap.utils.toArray(".gsap-stagger-group", scope).forEach((group) => {
         const items = group.querySelectorAll(".gsap-stagger-item");
         if (!items.length) return;
+
+        if (isInOrAboveViewport(group)) {
+          gsap.fromTo(
+            items,
+            { y: 14, opacity: 0.35 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.45,
+              stagger: 0.05,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            }
+          );
+          return;
+        }
 
         gsap.fromTo(
           items,
@@ -139,7 +161,7 @@ export function useLenisGsap(containerRef, deps = []) {
             clearProps: "transform,opacity",
             scrollTrigger: {
               trigger: group,
-              start: "top 92%",
+              start: "top 98%",
               once: true,
             },
           }
@@ -149,24 +171,59 @@ export function useLenisGsap(containerRef, deps = []) {
       // E) Batch Staggered Reveal for long dynamic lists / tables (.gsap-batch-item)
       const batchItems = gsap.utils.toArray(".gsap-batch-item", scope);
       if (batchItems.length) {
-        gsap.set(batchItems, { y: 20, opacity: 0 });
-        ScrollTrigger.batch(batchItems, {
-          start: "top 94%",
-          once: true,
-          onEnter: (batch) =>
-            gsap.to(batch, {
+        const visibleBatch = batchItems.filter(isInOrAboveViewport);
+        const belowBatch = batchItems.filter((el) => !isInOrAboveViewport(el));
+
+        if (visibleBatch.length) {
+          gsap.fromTo(
+            visibleBatch,
+            { y: 12, opacity: 0.35 },
+            {
               y: 0,
               opacity: 1,
-              duration: 0.5,
-              stagger: 0.055,
-              ease: "power3.out",
+              duration: 0.4,
+              stagger: 0.04,
+              ease: "power2.out",
               clearProps: "transform,opacity",
-            }),
-        });
+            }
+          );
+        }
+
+        if (belowBatch.length) {
+          gsap.set(belowBatch, { y: 20, opacity: 0 });
+          ScrollTrigger.batch(belowBatch, {
+            start: "top 98%",
+            once: true,
+            onEnter: (batch) =>
+              gsap.to(batch, {
+                y: 0,
+                opacity: 1,
+                duration: 0.5,
+                stagger: 0.055,
+                ease: "power3.out",
+                clearProps: "transform,opacity",
+              }),
+          });
+        }
       }
 
       // F) Individual Section Reveal (.gsap-reveal)
       gsap.utils.toArray(".gsap-reveal", scope).forEach((el) => {
+        if (isInOrAboveViewport(el)) {
+          gsap.fromTo(
+            el,
+            { y: 14, opacity: 0.35 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.45,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            }
+          );
+          return;
+        }
+
         gsap.fromTo(
           el,
           { y: 24, opacity: 0 },
@@ -178,7 +235,7 @@ export function useLenisGsap(containerRef, deps = []) {
             clearProps: "transform,opacity",
             scrollTrigger: {
               trigger: el,
-              start: "top 92%",
+              start: "top 98%",
               once: true,
             },
           }
