@@ -451,7 +451,7 @@ export default function StudentDashboard() {
             <Background3D
               color="#5b8cff"
               accent="#a855f7"
-              intensity={2.85}
+              intensity={10}
               className="z-0"
             />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">

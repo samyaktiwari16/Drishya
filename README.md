@@ -104,23 +104,23 @@ Drishya enforces granular role-based access control across **5 primary portals**
 <p align="center">
   <img src="frontend/src/assets/Management_dashboard.png" width="80%" />
   <br/>
-  <img src="frontend/src/assets/Management_dashboard_2.png" width="80%" />
+  <img src="frontend/src/assets/Management_dashboard2.png" width="80%" />
 </p>
 
 ## Teacher Portal
 
 <p align="center">
-  <img src="frontend/src/assets/teacher_illustration.jpg" width="80%" />
+  <img src="frontend/src/assets/Teacher_dashboard.png" width="80%" />
   <br/>
-  <img src="frontend/src/assets/teacher_illustration_2.jpg" width="80%" />
+  <img src="frontend/src/assets/Teacher_dashboard2.png" width="80%" />
 </p>
 
 ## Student Portal
 
 <p align="center">
-  <img src="frontend/src/assets/student_illustration.jpg" width="80%" />
+  <img src="frontend/src/assets/Student_dashboard.png" width="80%" />
   <br/>
-  <img src="frontend/src/assets/student_illustration_2.jpg" width="80%" />
+  <img src="frontend/src/assets/Student_dashboard2.png" width="80%" />
 </p>
 
 ### Application Screenshots (Add Manually)
