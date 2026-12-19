@@ -15,8 +15,9 @@
 [![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4.3.3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Three.js](https://img.shields.io/badge/Three.js-0.187.0-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
-[Overview](#overview) • [Portals & Hierarchy](#role-based-portals--hierarchy) • [Features](#core-features) • [Tech Stack & Libraries](#tech-stack--libraries) • [Screenshots](#screenshots) • [Docker Setup](#run-with-docker--docker-compose) • [Local Setup](#how-to-download--run-locally)
+[Overview](#overview) • [Portals](#role-based-portals--hierarchy) • [Features](#core-features) • [Tech Stack](#tech-stack--libraries) • [Screenshots](#screenshots) • [Directory Structure](#directory-structure) • [Docker](#run-with-docker--docker-compose) • [Local Setup](#how-to-download--run-locally) • [Contributing](#contributing) • [Author](#author--connect) • [License](#license)
 
 </div>
 
@@ -179,13 +180,11 @@ Drop PNG captures into `docs/screenshots/` and paste any of these Markdown lines
 
 ## Directory Structure
 
-<details>
-<summary><strong>Expand Full Project Tree</strong></summary>
-
 ```text
 Drishya/ (sms2/)
 ├── .dockerignore
 ├── .gitignore
+├── LICENSE                              # MIT License (Copyright © 2026 Samyak Tiwari)
 ├── README.md
 ├── docker-compose.yml                   # Stack: PostgreSQL 16, Redis 7, Django/Gunicorn, Celery Worker, Nginx Frontend
 ├── backend/
@@ -256,8 +255,6 @@ Drishya/ (sms2/)
             ├── student/                 # Dashboard, TestTaking, Exams, AssignmentsMarks, Attendance, Library, Timetable
             └── librarian/               # Dashboard, BookCatalog, IssueReturn, IssuedBooks, Reservations, Policy, Timetable
 ```
-
-</details>
 
 ---
 
@@ -459,3 +456,65 @@ All backend routes are mounted in `backend/Drishya/urls.py`:
 
 > [!TIP]
 > Run `python backend/list_urls.py` to print every registered endpoint path in the terminal.
+
+---
+
+## Contributing
+
+Contributions are **warmly welcomed** to help make **Drishya** even better! Whether you want to fix a bug, add automated tests, improve UI/UX & accessibility, optimize solvers/queries, or enhance documentation, feel free to jump in.
+
+### How to Contribute
+1. **Fork** the repository (`https://github.com/samyaktiwari16/Drishya`).
+2. **Create a feature branch**:
+   ```bash
+   git checkout -b feature/your-feature-name
+   ```
+3. **Commit your changes** with a clear message:
+   ```bash
+   git commit -m "feat: describe your change"
+   ```
+4. **Verify locally** before pushing:
+   - Backend: `python manage.py test Users Management Teacher Student Examinations Attendance Library Meetings`
+   - Frontend: `npm run build`
+5. **Push to your fork** and open a **Pull Request** describing what you changed and why:
+   ```bash
+   git push origin feature/your-feature-name
+   ```
+
+> [!NOTE]
+> Found a bug or have a feature idea? Open an issue on [GitHub Issues](https://github.com/samyaktiwari16/Drishya/issues) and let's discuss it.
+
+---
+
+## Author & Connect
+
+### **Samyak Tiwari**
+Creator & Maintainer of **Drishya — School Management System**
+
+Full-stack developer building end-to-end web applications across **Django REST Framework**, **PostgreSQL**, **Celery & Redis**, **Google OR-Tools**, **React 19**, **Tailwind CSS**, **Three.js / GSAP**, and **Docker**. Passionate about designing practical, scalable, and engaging software for real-world institutional workflows.
+
+<p>
+  <a href="https://github.com/samyaktiwari16">
+    <img src="https://img.shields.io/badge/GitHub-samyaktiwari16-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" />
+  </a>
+  <a href="https://www.linkedin.com/in/samyak-tiwari/">
+    <img src="https://img.shields.io/badge/LinkedIn-Connect_Now-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="Connect on LinkedIn" />
+  </a>
+</p>
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for the full text.
+
+```text
+MIT License
+Copyright (c) 2026 Samyak Tiwari
+```
+
+<div align="center">
+
+**If you find Drishya helpful, consider giving it a ⭐ on GitHub and contributing!**
+
+</div>
