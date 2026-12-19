@@ -139,7 +139,8 @@ def can_manage_user(editor, target):
     Determines whether the editor can manage (edit profile, activate/deactivate) the target user based on hierarchy:
     - Nobody can manage their own profile / status through administrative endpoints.
     - Principal account cannot be managed by anyone else through this hierarchy.
-    - Principal only deactivates / manages Head Management.
+    - Principal can activate / deactivate / manage ANY non-superuser user:
+      Management Head, Management Staff, Teacher, Librarian, and Student.
     - Management Head and Management Staff both can activate and deactivate librarian, teacher, student as well.
     - Management Head can also activate/deactivate Management Staff.
     """
@@ -150,20 +151,13 @@ def can_manage_user(editor, target):
     if editor.pk == target.pk:
         return False
 
-    # Principal account cannot be managed by anyone else
-    if target.role == "PRINCIPAL":
+    # Principal account and private superuser accounts cannot be managed through this hierarchy
+    if target.role == "PRINCIPAL" or target.is_superuser:
         return False
 
-    # Principal only deactivates / manages Head Management
+    # Principal can activate/deactivate/manage any non-superuser user across all roles
     if editor.role == "PRINCIPAL":
-        management_profile = getattr(
-            target, "management_profile", None
-        )
-        return (
-            target.role == "MANAGEMENT"
-            and management_profile is not None
-            and management_profile.management_level == "HEAD"
-        )
+        return target.role in ("MANAGEMENT", "TEACHER", "LIBRARIAN", "STUDENT")
 
     if editor.role == "MANAGEMENT":
         editor_profile = getattr(

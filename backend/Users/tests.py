@@ -119,20 +119,19 @@ class HierarchyManagementTests(TestCase):
         self.head_user.refresh_from_db()
         self.assertTrue(self.head_user.is_active)
 
-    def test_principal_cannot_toggle_others_active(self):
-        # Principal only deactivates management head
+    def test_principal_can_toggle_all_roles_active(self):
+        # Principal can activate/deactivate management head, management staff, teacher, librarian, and student
         self.client.force_authenticate(user=self.principal_user)
-        res_staff = self.client.post(f"/users/staff/{self.staff_user.id}/toggle-active/")
-        self.assertEqual(res_staff.status_code, status.HTTP_403_FORBIDDEN)
+        for target_user in (self.staff_user, self.teacher_user, self.librarian_user, self.student_user):
+            res_off = self.client.post(f"/users/staff/{target_user.id}/toggle-active/", {"is_active": False})
+            self.assertEqual(res_off.status_code, status.HTTP_200_OK)
+            target_user.refresh_from_db()
+            self.assertFalse(target_user.is_active)
 
-        res_teacher = self.client.post(f"/users/staff/{self.teacher_user.id}/toggle-active/")
-        self.assertEqual(res_teacher.status_code, status.HTTP_403_FORBIDDEN)
-
-        res_librarian = self.client.post(f"/users/staff/{self.librarian_user.id}/toggle-active/")
-        self.assertEqual(res_librarian.status_code, status.HTTP_403_FORBIDDEN)
-
-        res_student = self.client.post(f"/users/staff/{self.student_user.id}/toggle-active/")
-        self.assertEqual(res_student.status_code, status.HTTP_403_FORBIDDEN)
+            res_on = self.client.post(f"/users/staff/{target_user.id}/toggle-active/", {"is_active": True})
+            self.assertEqual(res_on.status_code, status.HTTP_200_OK)
+            target_user.refresh_from_db()
+            self.assertTrue(target_user.is_active)
 
     def test_head_management_can_toggle_staff_teacher_librarian_student_active(self):
         self.client.force_authenticate(user=self.head_user)

@@ -15,7 +15,7 @@ class RoleBasedUserRateThrottle(UserRateThrottle):
     }
 
     DEFAULT_RATES = {
-        "users": "100/hour",
+        "user": "100/hour",
         "student": "200/hour",
         "teacher": "500/hour",
         "librarian": "500/hour",

@@ -4,7 +4,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from Management.models import ManagementProfile
+from Principal.models import PrincipalProfile
 
 User = get_user_model()
 
@@ -58,12 +58,11 @@ class Command(BaseCommand):
             )
             self.stdout.write(self.style.SUCCESS(f"Created normal Demo Principal: {principal_user.username}"))
 
-        if not hasattr(principal_user, "management_profile"):
-            ManagementProfile.objects.get_or_create(
+        if not hasattr(principal_user, "principal_profile"):
+            PrincipalProfile.objects.get_or_create(
                 user=principal_user,
                 defaults={
                     "employee_id": "PRIN-001",
-                    "management_level": "HEAD",
                     "qualification": "Ph.D. Educational Leadership",
                     "year_of_experience": 15,
                     "joining_date": timezone.localdate(),

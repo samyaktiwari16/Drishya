@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     'Users',
+    'Principal',
     'Teacher',
     'Student',
     'Management',
@@ -97,18 +98,22 @@ _HAS_PSYCOPG = (
 )
 
 if _DB_ENGINE == "postgresql" and _HAS_PSYCOPG:
+    _pg_host = os.environ.get("POSTGRES_HOST", "localhost").strip()
+    _pg_options = (
+        {"sslmode": os.environ.get("POSTGRES_SSLMODE", "require")}
+        if _pg_host not in ("localhost", "127.0.0.1", "postgres")
+        else {}
+    )
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
             "NAME": os.environ.get("POSTGRES_DB", "postgres"),
             "USER": os.environ.get("POSTGRES_USER", "postgres"),
             "PASSWORD": os.environ["POSTGRES_PASSWORD"],
-            "HOST": os.environ["POSTGRES_HOST"],
+            "HOST": _pg_host,
             "PORT": os.environ.get("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": 60,
-            "OPTIONS": {
-                "sslmode": "require",
-            },
+            "OPTIONS": _pg_options,
         }
     }
 else:
@@ -259,12 +264,18 @@ GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GITHUB_CLIENT_ID = os.environ.get("GITHUB_CLIENT_ID", "")
 GITHUB_CLIENT_SECRET = os.environ.get("GITHUB_CLIENT_SECRET", "")
 
-CORS_ALLOW_ALL_ORIGINS = False
-
-CORS_ALLOWED_ORIGINS = [
-    origin.strip()
-    for origin in os.environ.get(
-        "CORS_ALLOWED_ORIGINS", ""
-    ).split(",")
+_env_cors = [
+    origin.strip().rstrip("/")
+    for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+if FRONTEND_URL and FRONTEND_URL not in _env_cors:
+    _env_cors.append(FRONTEND_URL)
+if DEBUG:
+    for _local_origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+        if _local_origin not in _env_cors:
+            _env_cors.append(_local_origin)
+
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = _env_cors
+CSRF_TRUSTED_ORIGINS = _env_cors
