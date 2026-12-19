@@ -565,3 +565,69 @@ class NoticeVisibilityAndReadStateTests(TestCase):
         res_teacher = self.client.get("/users/notices/")
         self.assertEqual(res_teacher.status_code, status.HTTP_200_OK)
         self.assertTrue(all(item["is_read"] is False for item in res_teacher.data))
+
+
+class DemoPrincipalAndPasswordLockTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_init_demo_accounts_creates_separate_principal_and_private_superuser(self):
+        import os
+        from io import StringIO
+        from unittest.mock import patch
+        from django.core.management import call_command
+
+        out = StringIO()
+        with patch.dict(
+            os.environ,
+            {
+                "DEMO_PRINCIPAL_USERNAME": "principal_demo",
+                "DEMO_PRINCIPAL_EMAIL": "principal_demo@drishya.edu",
+                "DEMO_PRINCIPAL_PASSWORD": "PrincipalPassword#123",
+                "ADMIN_SUPERUSER_USERNAME": "private_admin",
+                "ADMIN_SUPERUSER_EMAIL": "admin@drishya.local",
+                "ADMIN_SUPERUSER_PASSWORD": "PrivateAdminPassword#123",
+            },
+        ):
+            call_command("init_demo_accounts", stdout=out)
+
+        principal = User.objects.get(username="principal_demo")
+        self.assertEqual(principal.role, "PRINCIPAL")
+        self.assertFalse(principal.is_superuser)
+        self.assertFalse(principal.is_staff)
+        self.assertTrue(principal.check_password("PrincipalPassword#123"))
+
+        admin_user = User.objects.get(username="private_admin")
+        self.assertEqual(admin_user.role, "MANAGEMENT")
+        self.assertTrue(admin_user.is_superuser)
+        self.assertTrue(admin_user.is_staff)
+
+        # Principal account password cannot be changed via change-password, forgot-password, or reset-password
+        self.client.force_authenticate(user=principal)
+        res_change = self.client.post("/users/change-password/", {
+            "current_password": "PrincipalPassword#123",
+            "new_password": "AnotherStrongPassword#99",
+            "confirm_password": "AnotherStrongPassword#99",
+        })
+        self.assertEqual(res_change.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=None)
+        res_forgot = self.client.post("/users/forgot-password/", {"email": "principal_demo@drishya.edu"})
+        self.assertEqual(res_forgot.status_code, status.HTTP_403_FORBIDDEN)
+
+        from django.contrib.auth.tokens import default_token_generator
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        uid = urlsafe_base64_encode(force_bytes(principal.pk))
+        token = default_token_generator.make_token(principal)
+        res_reset = self.client.post("/users/reset-password/", {
+            "uid": uid,
+            "token": token,
+            "new_password": "AnotherStrongPassword#99",
+            "confirm_password": "AnotherStrongPassword#99",
+        })
+        self.assertEqual(res_reset.status_code, status.HTTP_403_FORBIDDEN)
+
+        principal.refresh_from_db()
+        self.assertTrue(principal.check_password("PrincipalPassword#123"))

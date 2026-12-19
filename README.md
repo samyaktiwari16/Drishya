@@ -1,213 +1,253 @@
-# Drishya — School Management System (SMS)
+<div align="center">
 
-**Drishya** is a full-stack, role-based School Management System built with **Django REST Framework** (Python) and **React 19 + Vite + Tailwind CSS v4** (JavaScript). It unifies school administration, role-hierarchical user governance, hybrid **AI + Google OR-Tools CP-SAT** timetable generation, online & offline examinations with auto-grading and report-card remarks, assignments with strict due-date enforcement, dual-mode attendance tracking, library inventory management, live **WebRTC** video classes/meetings, asynchronous **Celery + Redis** email notifications, and interactive **Three.js + GSAP + Lenis** 3D web experiences.
+# Drishya — School Management System
+
+**A full-stack, role-based institutional platform built with Django REST Framework, PostgreSQL, Celery, Redis, React 19, Vite, Tailwind CSS v4, and Three.js.**
+
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Django](https://img.shields.io/badge/Django-6.1.3-092E20?style=for-the-badge&logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![DRF](https://img.shields.io/badge/DRF-3.18.3-A30000?style=for-the-badge&logo=django&logoColor=white)](https://www.django-rest-framework.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7%2F8.2-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
+[![Celery](https://img.shields.io/badge/Celery-5.7.0-37814A?style=for-the-badge&logo=celery&logoColor=white)](https://docs.celeryq.dev/)
+[![React](https://img.shields.io/badge/React-19.2.8-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8.3.0-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
+[![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4.3.3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![Three.js](https://img.shields.io/badge/Three.js-0.187.0-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+
+[Overview](#overview) • [Portals & Hierarchy](#role-based-portals--hierarchy) • [Features](#core-features) • [Tech Stack & Libraries](#tech-stack--libraries) • [Screenshots](#screenshots) • [Docker Setup](#run-with-docker--docker-compose) • [Local Setup](#how-to-download--run-locally)
+
+</div>
 
 ---
 
-## Table of Contents
+## Overview
 
-- [Role-Based Portals & Hierarchy](#role-based-portals--hierarchy)
-- [Core Features](#core-features)
-- [Tech Stack](#tech-stack)
-- [Visual Assets & Screenshots](#visual-assets--screenshots)
-- [Directory Structure](#directory-structure)
-- [Prerequisites](#prerequisites)
-- [How to Download & Run Locally](#how-to-download--run-locally)
-  - [1. Clone the Repository](#1-clone-the-repository)
-  - [2. Backend Setup (Django)](#2-backend-setup-django)
-  - [3. Frontend Setup (React + Vite)](#3-frontend-setup-react--vite)
-  - [4. Optional Services: Redis, Celery, SMTP, OAuth & OpenAI](#4-optional-services-redis-celery-smtp-oauth--openai)
-- [Running Tests & Production Builds](#running-tests--production-builds)
-- [API Route Prefixes](#api-route-prefixes)
+**Drishya** unifies daily academic and administrative operations for schools under a single, secure, role-governed platform:
+
+- **Institutional Governance**: Hierarchical access control separating **Principal**, **Management (`HEAD` & `STAFF`)**, **Teacher**, **Student**, **Librarian**, and private **Django Admin Superuser** accounts.
+- **Optimization & Automation**: Hybrid **LLM + Google OR-Tools CP-SAT** clash-free timetable solver and **template-first + LLM-polished** report-card remark generator.
+
+- **Assessments & Learning**: 8-type online examination engine with auto-grading and timer auto-submit, due-date-locked assignments, dual-mode attendance, library workflows, and live **WebRTC** classes & leadership meetings.
+
+- **Security & Performance**: JWT auto-refresh, 15-minute inactivity auto-logout with protected routing, role-based API throttling, Redis caching, asynchronous Celery email alerts, and PostgreSQL + Docker Compose orchestration.
 
 ---
 
 ## Role-Based Portals & Hierarchy
 
-Drishya enforces granular role-based access control across **5 primary portals** (with an internal Management hierarchy):
-
-| Role | Scope & Permissions |
+| Portal | Scope & Key Capabilities |
 | --- | --- |
-| **Principal** | Top-level oversight across school directories, students/classes, academic performance KPIs & charts, attendance oversight, library stock overview, notices, and Principal/Staff/Teacher video meetings (`MTG-XXX-XXX`). Can activate/deactivate `MANAGEMENT_HEAD` accounts. |
-| **Management (`MANAGEMENT_HEAD` & `MANAGEMENT_STAFF`)** | Register and manage teachers, students, librarians, class sections, subjects, teacher-class-subject allocations, notices, examination oversight, attendance settings/overrides, library stock overview, and AI Timetable generation. Both Head and Staff can activate/deactivate Teachers, Students, and Librarians. |
-| **Teacher** | View assigned classes and timetable, take daily/period attendance, create and upload assignments, author multi-format online tests/exams, inspect student submitted answers & auto-graded marks, review/approve auto-generated report-card remarks, manage academic results (`TeacherAcademicResultsPage`), and host live video classes (`CLS-XXX-XXX`). |
-| **Student** | Personal dashboard displaying class teacher info, KPI cards, notice board, timetable, assignment uploads (locked automatically after due date), live online test-taking interface with timer/auto-submit, reviewed results/remarks, attendance self-check-in & history, library catalog/borrowing view, and joining live teacher video classes. |
-| **Librarian** | Manage full physical book catalog (ISBN, publisher, shelf, copies, cover images), issue and return books, track overdue fines (`LibraryPolicy`), manage reservations, and inspect school timetable & notices. |
+
+- **Principal** Institutional oversight across student/staff directories, academic analytics (KPI cards, graphs, charts), attendance summaries, library stock, circulars, and **Principal/Management/Teacher video meetings** (`MTG-XXX-XXX`). Can activate/deactivate `MANAGEMENT_HEAD` accounts. Demo Principal password is locked against modification. 
+
+- **Management (`HEAD` & `STAFF`)** Registers and manages teachers, students, librarians, class sections, subjects, allocations, notices, examination analytics, attendance policies, library inventory overview, and the **AI Timetable Studio**. Both Head and Staff can toggle active status for Teachers, Students, and Librarians. 
+
+- **Teacher**  Manages assigned class rosters and timetables, conducts daily or per-period attendance sessions, creates due-date assignments, authors multi-format online tests, inspects student answers, approves report-card remarks, views `TeacherAcademicResultsPage`, and hosts **live online classes** (`CLS-XXX-XXX`). 
+
+- **Student** Views personal timetable, class teacher info, KPIs, unread-aware notices, assignment uploads (locked after `due_date`), timed online exams with auto-submit, published results/remarks, attendance self-check-in codes, library catalog, and live classes.
+
+- **Librarian** Maintains physical book catalog (ISBN, shelf, copies, cover image), issues and returns books, manages student reservations, enforces overdue fine policies (`LibraryPolicy`), and inspects school timetables and notices. 
 
 ---
 
 ## Core Features
 
-### 1. Authentication, Security, Throttling & Background Mailing (`Users`, `Drishya/throttles.py`, `Drishya/celery.py`)
-- **JWT Authentication** via `djangorestframework-simplejwt` (`30m` access / `1d` refresh) with automatic silent Axios token refresh (`frontend/src/services/api.js`) and remember-me (`localStorage` vs `sessionStorage`) support.
-- **Role-Based API Rate Limiting (`RoleBasedUserRateThrottle`)**: Per-user hourly `UserRateThrottle` limits configured in `REST_FRAMEWORK`:
-  - **Student**: `50/hour`
-  - **Teacher** & **Librarian**: `100/hour`
-  - **Management** & **Principal**: `200/hour`
-- **Social OAuth Sign-In**: Google Sign-In (`GOOGLE_CLIENT_ID`) and GitHub OAuth (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`).
-- **Password Workflows**: Forgot Password, email token Reset Password, Authenticated Change Password, and dual-password confirmation with visibility toggles on registration forms.
-- **Role-Aware Registration & Confirmation Prompts**: Multi-step common forms (`AccountDetail`, `PersonalDetail`, `ProfessionalDetail`) and non-blocking `sonner` toast confirmations (`confirmToast.js`) before destructive actions.
-- **Asynchronous Celery + Redis Notifications**: Background email delivery (`Users/tasks.py`) for password resets, new assignments created by teachers, student assignment submissions, published/started tests, and live classes started (`Meetings`), with automatic eager fallback (`CELERY_TASK_ALWAYS_EAGER`) and Django `LocMemCache` fallback when Redis is not running.
+### 1. Security, Session Governance & Background Mailing
 
-### 2. Hybrid AI + OR-Tools CP-SAT Timetable Studio (`Management/timetable_agent.py`, `Management/timetable_solver.py`)
-- **Separation of Concerns**: An LLM/structured parser translates free-text scheduling requests (e.g., teacher unavailability, daily caps, weekly quotas) into validated JSON grounded against live database rosters (`ClassSection`, `Subject`, `TeacherProfile`, `TeacherClassSubject`) so entities are never hallucinated.
-- **Deterministic CP-SAT Solver**: Google **OR-Tools CP-SAT** builds and solves hard constraints (no teacher/class clashes, qualified subject-teacher assignments, unavailable slots, `maxPerDay` caps, exact weekly subject quotas) and soft optimization goals (minimizing teacher gaps, spreading subjects across days), with constraint relaxation diagnostics on infeasibility.
-- **Narrator & Interactive Grid**: Human-readable schedule summary, natural-language tweak support, and database persistence rendered via `TimetablePeriodGrid.jsx` and `DayPills.jsx`.
+- **JWT & Social OAuth**: Short-lived access tokens (`30m`) with `1d` refresh tokens (`djangorestframework-simplejwt`), silent Axios refresh (`frontend/src/services/api.js`), **Google Sign-In**, and **GitHub OAuth**.
 
-### 3. Examinations, Assignments & Auto-Generated Report-Card Remarks (`Examinations/`, `Teacher/`, `Student/`)
-- **8 Supported Test Question Types** (`TestQuestion`):
-  - `MCQ_SINGLE`, `MCQ_MULTIPLE`, `TRUE_FALSE`, `SHORT_ANSWER`, `LONG_ANSWER`, `FILL_BLANKS`, `MATCH_FOLLOWING`, and `NUMERICAL` (with tolerance), plus optional math expressions, code snippets, and aligned question images.
-- **Automated Grading & Exam Controls** (`Examinations/grading.py`): Automatic evaluation for objective/keyed questions, negative marking support, question/option randomization, expiry `auto_submit_on_expiry`, strict past-due locks, teacher answer-sheet inspection (`StudentAnswerInspectionModal.jsx`), session reopening (`SessionReopenModal.jsx`), and result publishing controls.
-- **Auto-Generated Report-Card Remarks** (`Examinations/remarks_engine.py`):
-  - Aggregates chronological scores from offline `TestMarks`, online `TestAttempt`, `AssignmentSubmission`, and `AttendanceRecord`.
-  - Generates deterministic template-first academic commentary with optional LLM polish (`OPENAI_REMARKS_MODEL`) and explicit teacher review/approve/edit before publishing to students.
-- **Assignments**: Teachers create assignments with max marks and due dates; students upload submissions until `due_date` (locked afterward); teachers review and grade submissions.
+- **15-Minute Idle Timeout & Route Guards**: `SessionTimeoutWatcher` and `RequireAuth` (`SessionSecurityGuard.jsx`, `authSession.js`) enforce credentialed access across all portal routes, log out inactive users after 15 minutes (with a 1-minute warning), and redirect to `/`.
 
-### 4. Dual-Mode Attendance System (`Attendance/`)
-- **Configurable Modes** (`AttendanceSettings`): Switch school-wide between **Class-Teacher Daily (`CLASS_TEACHER`)** and **Every-Period (`EVERY_PERIOD`)** modes via `AttendancePeriodConfig`.
-- **Self Check-In Codes**: Configurable time-limited attendance check-in codes (`code_validity_minutes`, `allow_student_checkin`).
-- **Policies, Alerts & Auditability**: Late arrival credit weights, excused-absence rules, low-attendance threshold alerts, record correction workflow (`RecordCorrectionModal.jsx`), student drill-down modals (`StudentAttendanceDetailModal.jsx`), and scoped CSV export controls.
+- **Principal Password Protection & Account Separation**: `init_demo_accounts` creates a non-superuser demo Principal (`is_superuser=False, is_staff=False`) separate from the private Django Admin superuser (`role=MANAGEMENT`). Password reset, forgot-password OTP, and profile password changes are blocked (`403`) for the Principal account.
 
-### 5. Library Management (`Library/`)
-- Full book inventory (`Book`: title, author, unique ISBN, publisher, year, category, language, shelf number, total/available copies, cover image).
-- Borrowing lifecycle: issue/return tracking (`IssuedBooksPage`, `IssueReturnPage`), student reservations (`ReservationsPage`), configurable `LibraryPolicy` (`max_books_per_student`, `borrow_duration_days`, `fine_per_day`, `max_fine`), and read-only inventory visibility for Management & Principal.
+- **Role-Based API Rate Limiting**: Custom `RoleBasedUserRateThrottle` (`Drishya/throttles.py`) limits API usage per hour by role: **`50/hr` Student**, **`100/hr` Teacher & Librarian**, and **`200/hr` Management & Principal**.
 
-### 6. Live Video Classes & Meetings (`Meetings/`)
-- Room creation and room-code access (`CLS-XXX-XXX` for Teacher-hosted classes linked to `ClassSection`/`Subject`; `MTG-XXX-XXX` for Principal/Management/Teacher meetings).
-- Automatic **Celery email notifications** to enrolled students with the join code and direct `/meet/<roomCode>` URL when a teacher starts a live class (or promotes a scheduled class to `LIVE`).
-- Participant presence, audio mute/camera state controls, WebRTC signaling relay, and dedicated live room views (`MeetingsHubPage.jsx`, `VideoMeetPage.jsx`, `TeacherLiveSessionPage.jsx`).
+- **Asynchronous Celery + Redis Emails**: Dispatches HTML + plain-text emails (`Users/tasks.py`) on password reset requests, new assignments created by teachers, student assignment submissions, published/started tests, and newly started live classes—with automatic local fallback (`CELERY_TASK_ALWAYS_EAGER` + `LocMemCache`) when Redis is absent.
 
-### 7. Interactive UI, 3D Scenes & Smooth Scroll Experience (`frontend/src/`)
-- **Three.js + GSAP 3D Scenes**: Custom WebGL Login backdrop (`ThreeLoginCanvas.jsx`) and interactive cursor-reactive 3D school Logout animation (`ThreeSchoolLogoutCanvas.jsx`).
-- **Scroll Choreography**: Smooth scrolling & scroll-triggered animations with **Lenis + GSAP** (`useLenisGsap.js`), zoom/reveal transitions on Notices, animated custom dropdowns (`Dropdown.jsx`, `GlobalAnimatedSelects.jsx`), and a responsive sticky **sidebar green-dot scroll progress indicator** (`Sidebar.jsx`) with clean horizontal section dividers.
-- **Theme & Optimization**: Dark/Light theme switching (`ThemeContext.jsx`, `ThemeToggle.jsx`), lazy-loaded route bundles (`App.jsx`), and manual Vite vendor chunk splitting (`vite.config.js`).
+- **Per-User Notice Read Tracking**: `NoticeRead` (`Management/models.py`) and `noticesApi.js` sync unread notice state per user across `/users/notices/`, `/users/notices/mark-read/`, and every dashboard notification bell so counts clear once notices are read.
+
+### 2. Hybrid AI + OR-Tools CP-SAT Timetable Studio
+
+- **Grounded Parser & Validator (`Management/timetable_agent.py`)**: Converts natural-language constraints into strict JSON validated against live database `ClassSection`, `Subject`, `TeacherProfile`, and `TeacherClassSubject` records so entities are never invented.
+
+- **Deterministic CP-SAT Solver (`Management/timetable_solver.py`)**: Google **OR-Tools** enforces zero teacher/class clashes, subject qualification rules, unavailable slots, daily teacher limits, and weekly quotas while optimizing for minimal teacher gaps—complete with infeasibility relaxation diagnostics.
+
+### 3. Examinations, Assignments & Report-Card Remarks
+
+- **8 Question Types (`Examinations/models.py`)**: `MCQ_SINGLE`, `MCQ_MULTIPLE`, `TRUE_FALSE`, `SHORT_ANSWER`, `LONG_ANSWER`, `FILL_BLANKS`, `MATCH_FOLLOWING`, and `NUMERICAL` (with tolerance), supporting math expressions, syntax-highlighted code snippets, and aligned question images.
+
+- **Automated Evaluation & Proctoring Controls**: Question/option shuffling, negative marking, timer expiry `auto_submit_on_expiry`, strict due-date locks, answer-sheet inspection (`StudentAnswerInspectionModal.jsx`), and attempt reopening (`SessionReopenModal.jsx`).
+
+- **Auto-Generated Report-Card Remarks (`Examinations/remarks_engine.py`)**: Aggregates chronological test marks, online attempts, assignments, and attendance into deterministic template-first remarks with optional OpenAI polishing and mandatory teacher approval prior to publishing.
+
+### 4. Attendance, Library & Live Video Conferencing
+
+- **Dual-Mode Attendance (`Attendance/`)**: Toggle school-wide between **Class-Teacher Daily (`CLASS_TEACHER`)** and **Every-Period (`EVERY_PERIOD`)** modes, timed student self-check-in codes, late credit weights, record correction requests, audit logs, and CSV exports.
+
+- **Library Lifecycle (`Library/`)**: Book inventory, reservations, borrowing limits, automatic overdue fines (`fine_per_day`, `max_fine`), and read-only stock dashboards for leadership.
+
+- **Live WebRTC Classes & Meetings (`Meetings/`)**: Room-code sessions (`CLS-XXX-XXX` for classes, `MTG-XXX-XXX` for leadership meetings) with audio/camera controls, participant state sync, and Celery student email invites when a class goes live.
+
+### 5. Interactive UI & 3D Experience
+
+- **Three.js & GSAP 3D Scenes**: Custom WebGL Login backdrop (`ThreeLoginCanvas.jsx`) and pointer-reactive 3D school campus Logout scene (`ThreeSchoolLogoutCanvas.jsx`).
+
+- **Smooth Motion Choreography**: **Lenis** smooth scrolling paired with **GSAP** `ScrollTrigger` effects (`useLenisGsap.js`), zoomable **Notice Hub**, animated dropdown selectors, dark/light theming (`ThemeContext.jsx`), and a sticky responsive **sidebar green-dot scroll progress indicator** (`Sidebar.jsx`).
 
 ---
 
-## Tech Stack
+## Tech Stack & Libraries
 
-| Layer | Technologies |
-| --- | --- |
-| **Backend** | Python 3, Django `6.1.3`, Django REST Framework `3.18.3`, SimpleJWT `5.5.1`, django-cors-headers `4.9.0`, Pillow `13.0.0`, PyJWT `2.15.1` |
-| **AI & Optimization** | Google OR-Tools `>=9.11.0` (CP-SAT Timetable Solver), OpenAI-compatible LLM integration (`OPENAI_API_KEY`) for Timetable Parser/Narrator & Report-Card Remark Polishing |
-| **Async Tasks & Cache** | Celery `>=5.4.0`, Redis `>=5.0.0`, `django-redis` `>=5.4.0` (with local memory & eager fallbacks) |
-| **Database** | SQLite (`backend/db.sqlite3` default for local development; standard Django ORM for PostgreSQL/MySQL migration) |
-| **Frontend** | React `19.2.8`, Vite `8.3.0`, React Router DOM `7.18.4`, Tailwind CSS `4.3.3` (`@tailwindcss/vite`), Axios `1.20.0` |
-| **3D, Motion & UI** | Three.js `0.187.0`, GSAP `3.15.1`, Lenis `1.3.30`, Framer Motion `14.5.0`, Lucide React `1.55.0`, Sonner `2.0.8` |
+### Backend & Optimization
+
+| Badge / Icon | Package / Tool | Role in Project |
+| --- | --- | --- |
+| ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white) | **Python 3** | Core backend runtime |
+| ![Django](https://img.shields.io/badge/Django-6.1.3-092E20?style=flat-square&logo=django&logoColor=white) | **Django `6.1.3`** | ORM, migrations, admin, auth & middleware |
+| ![DRF](https://img.shields.io/badge/Django_REST_Framework-3.18.3-A30000?style=flat-square&logo=django&logoColor=white) | **DRF `3.18.3`** | REST APIs, permissions & `RoleBasedUserRateThrottle` |
+| ![JWT](https://img.shields.io/badge/SimpleJWT_%26_PyJWT-5.5.1_%2F_2.15.1-000000?style=flat-square&logo=jsonwebtokens&logoColor=white) | **SimpleJWT `5.5.1` / PyJWT `2.15.1`** | JWT token issuance, refresh & OAuth token verification |
+| ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-psycopg2--binary-4169E1?style=flat-square&logo=postgresql&logoColor=white) | **PostgreSQL `16` / `psycopg2-binary`** | Primary relational database (Docker & `.env`), SQLite fallback for offline tests |
+| ![Redis](https://img.shields.io/badge/Redis_%26_django--redis-8.2.1_%2F_7.0.0-DC382D?style=flat-square&logo=redis&logoColor=white) | **`redis` `8.2.1` / `django-redis` `7.0.0`** | Versioned API response cache & Celery broker/result store |
+| ![Celery](https://img.shields.io/badge/Celery-5.7.0-37814A?style=flat-square&logo=celery&logoColor=white) | **Celery `5.7.0`** | Asynchronous background email dispatch (`Users/tasks.py`) |
+| ![OR-Tools](https://img.shields.io/badge/Google_OR--Tools-9.15.6755-4285F4?style=flat-square&logo=google&logoColor=white) | **OR-Tools CP-SAT `9.15.6755`** | Deterministic constraint-satisfaction timetable solver |
+| ![OpenAI](https://img.shields.io/badge/OpenAI_API-LLM_Agent-412991?style=flat-square&logo=openai&logoColor=white) | **OpenAI-compatible LLM** | Optional timetable NL parsing/narration & remark polishing |
+| ![Pandas](https://img.shields.io/badge/Pandas_%26_NumPy-3.1.2_%2F_2.5.5-150458?style=flat-square&logo=pandas&logoColor=white) | **Pandas `3.1.2` / NumPy `2.5.5` / Pillow `13.0.0`** | Analytics processing, media/image handling & exports |
+| ![Gunicorn](https://img.shields.io/badge/Gunicorn-WSGI_Server-499848?style=flat-square&logo=gunicorn&logoColor=white) | **Gunicorn & `django-cors-headers` `4.9.0`** | Production WSGI server & CORS handling |
+
+### Frontend, 3D & Infrastructure
+
+| Badge / Icon | Package / Tool | Role in Project |
+| --- | --- | --- |
+| ![React](https://img.shields.io/badge/React-19.2.8-61DAFB?style=flat-square&logo=react&logoColor=black) | **React `19.2.8` & `react-dom`** | Component architecture with lazy route splitting |
+| ![Vite](https://img.shields.io/badge/Vite-8.3.0-646CFF?style=flat-square&logo=vite&logoColor=white) | **Vite `8.3.0`** | Dev server, HMR & manual vendor chunk bundling |
+| ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4.3.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white) | **Tailwind CSS `4.3.3` (`@tailwindcss/vite`)** | Utility styling, responsive grids & dark/light theme support |
+| ![React Router](https://img.shields.io/badge/React_Router-7.18.4-CA4245?style=flat-square&logo=reactrouter&logoColor=white) | **React Router DOM `7.18.4`** | Multi-portal SPA navigation & `<RequireAuth>` guards |
+| ![Axios](https://img.shields.io/badge/Axios-1.20.0-5A29E4?style=flat-square&logo=axios&logoColor=white) | **Axios `1.20.0`** | API client with silent JWT refresh & 401 session redirect |
+| ![Three.js](https://img.shields.io/badge/Three.js-0.187.0-000000?style=flat-square&logo=threedotjs&logoColor=white) | **Three.js `0.187.0`** | Interactive WebGL Login core & 3D school campus Logout scene |
+| ![GSAP](https://img.shields.io/badge/GSAP-3.15.1-88CE02?style=flat-square&logo=greensock&logoColor=white) | **GSAP `3.15.1` & Lenis `1.3.30`** | ScrollTrigger choreography, parallax & smooth scrolling |
+| ![Framer Motion](https://img.shields.io/badge/Framer_Motion-14.5.0-0055FF?style=flat-square&logo=framer&logoColor=white) | **Framer Motion `14.5.0`** | Animated modals, notice cards & dropdown transitions |
+| ![Lucide](https://img.shields.io/badge/Lucide_Icons_%26_Sonner-1.55.0_%2F_2.0.8-F56565?style=flat-square&logo=lucide&logoColor=white) | **Lucide React `1.55.0` / Sonner `2.0.8`** | Iconography, non-blocking toasts & delete confirmations |
+| ![Docker](https://img.shields.io/badge/Docker_%26_Nginx-Compose_%2F_1.27-2496ED?style=flat-square&logo=docker&logoColor=white) | **Docker Compose & Nginx `1.27-alpine`** | 5-container stack (`postgres`, `redis`, `backend`, `celery`, `frontend`) |
 
 ---
 
-## Visual Assets & Screenshots
+## Screenshots
 
-## Management Portal
-
+### Management Portal
 <p align="center">
-  <img src="frontend/src/assets/Management_dashboard.png" width="80%" />
-  <br/>
-  <img src="frontend/src/assets/Management_dashboard2.png" width="80%" />
+  <img src="frontend/src/assets/Management_dashboard.png" alt="Management Dashboard Overview" width="85%" />
+  <br /><br />
+  <img src="frontend/src/assets/Management_dashboard2.png" alt="Management Portal Analytics and Controls" width="85%" />
 </p>
 
-## Teacher Portal
-
+### Teacher Portal
 <p align="center">
-  <img src="frontend/src/assets/Teacher_dashboard.png" width="80%" />
-  <br/>
-  <img src="frontend/src/assets/Teacher_dashboard2.png" width="80%" />
+  <img src="frontend/src/assets/Teacher_dashboard.png" alt="Teacher Dashboard Overview" width="85%" />
+  <br /><br />
+  <img src="frontend/src/assets/Teacher_dashboard2.png" alt="Teacher Portal Assessments and Controls" width="85%" />
 </p>
 
-## Student Portal
-
+### Student Portal
 <p align="center">
-  <img src="frontend/src/assets/Student_dashboard.png" width="80%" />
-  <br/>
-  <img src="frontend/src/assets/Student_dashboard2.png" width="80%" />
+  <img src="frontend/src/assets/Student_dashboard.png" alt="Student Dashboard Overview" width="85%" />
+  <br /><br />
+  <img src="frontend/src/assets/Student_dashboard2.png" alt="Student Portal Assignments Exams and Notices" width="85%" />
 </p>
 
-### Application Screenshots (Add Manually)
+<details>
+<summary><strong>Additional Feature Screenshots (Optional Manual Slots in <code>docs/screenshots/</code>)</strong></summary>
 
-> [!NOTE]
-> Live UI screenshots are not committed yet. Create a `docs/screenshots/` folder in the repository root and add `.png` captures matching the Markdown image lines below (or replace the paths with your own screenshots) before pushing to GitHub.
+Drop PNG captures into `docs/screenshots/` and paste any of these Markdown lines below the portal galleries:
 
-**1. 3D Login & Logout Experiences (Three.js + GSAP)**
-![Login Page (3D Three.js Scene & OAuth)](docs/screenshots/01-login-3d.png)
-![Logout Page (Interactive 3D School Scene)](docs/screenshots/02-logout-3d.png)
-
-**2. Role Dashboards (Principal, Management, Teacher, Student, Librarian)**
-![Management Dashboard & Academic Performance KPIs](docs/screenshots/03-management-dashboard.png)
-![Teacher Dashboard & Class Overview](docs/screenshots/04-teacher-dashboard.png)
-![Student Dashboard, Timetable & Progress Indicator](docs/screenshots/05-student-dashboard.png)
+```markdown
+![Login Page (3D Three.js Scene & OAuth)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
+![Logout Page (Interactive 3D School Scene)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
 ![Librarian Dashboard & Inventory Overview](docs/screenshots/06-librarian-dashboard.png)
-
-**3. Hybrid AI + OR-Tools Timetable Studio**
 ![AI Timetable Generator & Clash-Free Grid](docs/screenshots/07-ai-timetable-studio.png)
-
-**4. Online Examinations, Answer Inspection & Auto Remarks**
 ![Teacher Exam Builder & Answer Inspection Modal](docs/screenshots/08-examinations-teacher.png)
 ![Student Online Test Interface & Timer](docs/screenshots/09-examinations-student.png)
 ![Auto-Generated Report-Card Remarks Review](docs/screenshots/10-report-card-remarks.png)
-
-**5. Attendance, Library & Live Video Meetings**
 ![Dual-Mode Attendance Tracker & Check-In Codes](docs/screenshots/11-attendance-tracker.png)
 ![Live Video Class & Principal Meeting Room](docs/screenshots/12-video-meetings.png)
+```
+
+</details>
 
 ---
 
 ## Directory Structure
 
+<details>
+<summary><strong>Expand Full Project Tree</strong></summary>
+
 ```text
 Drishya/ (sms2/)
+├── .dockerignore
 ├── .gitignore
 ├── README.md
+├── docker-compose.yml                   # Stack: PostgreSQL 16, Redis 7, Django/Gunicorn, Celery Worker, Nginx Frontend
 ├── backend/
-│   ├── .env.example                     # Sample environment variables for settings.py & AI integrations
+│   ├── .dockerignore
+│   ├── .env.example                     # PostgreSQL, Redis, Celery, SMTP, OAuth, Demo Principal & AI keys
+│   ├── Dockerfile                       # Python 3.13 + libpq-dev + Gunicorn image
+│   ├── entrypoint.sh                    # Runs migrate, init_demo_accounts & collectstatic before boot
 │   ├── manage.py
-│   ├── list_urls.py                     # Utility script to print all registered Django routes
+│   ├── list_urls.py                     # Utility script to print all registered API routes
 │   ├── requirements.txt
 │   ├── Drishya/                         # Core Django project configuration
-│   │   ├── settings.py                  # Installed apps, JWT, throttling, Redis/Cache, Celery, SMTP, OAuth, CDN config
+│   │   ├── settings.py                  # PostgreSQL/SQLite DB, JWT, Throttling, Redis, Celery, SMTP, OAuth, CDN
 │   │   ├── throttles.py                 # RoleBasedUserRateThrottle (50/hr Student, 100/hr Teacher/Lib, 200/hr Mgmt/Prin)
-│   │   ├── urls.py                      # Root API URL routing
-│   │   ├── celery.py                    # Celery application & task autodiscovery
-│   │   ├── cache_utils.py               # Cache helpers with safe Redis/local fallback
+│   │   ├── urls.py                      # Root API URL mounts
+│   │   ├── celery.py                    # Celery app & thread-pool/eager fallback
+│   │   ├── cache_utils.py               # Versioned cache helpers
 │   │   ├── middleware.py
 │   │   ├── asgi.py
 │   │   └── wsgi.py
-│   ├── Users/                           # Custom User model, JWT, Google/GitHub OAuth, Password flows, Celery mail tasks
-│   ├── Management/                      # Principal & Management APIs, ClassSections, Subjects, Notices, AI Timetable
+│   ├── Users/                           # Custom User model, JWT, OAuth, Password lock/flows, Celery mail tasks
+│   │   └── management/commands/
+│   │       └── init_demo_accounts.py    # Seeds separate non-superuser Demo Principal & private Superuser
+│   ├── Management/                      # Admin APIs, ClassSections, Subjects, Notices, NoticeRead, AI Timetable
 │   │   ├── timetable_agent.py           # LLM/structured prompt parser, roster validator & narrator
-│   │   └── timetable_solver.py          # Google OR-Tools CP-SAT clash-free timetable solver
+│   │   └── timetable_solver.py          # Google OR-Tools CP-SAT clash-free solver
 │   ├── Teacher/                         # Teacher profiles, Assignments, Offline TestMarks, Class/Student views
 │   ├── Student/                         # Student profiles, Assignment submissions, Test/Marks views
 │   ├── Examinations/                    # Online Tests, 8 question types, Auto-grading, Attempts & Remarks engine
-│   │   ├── grading.py                   # Objective & keyed answer evaluation logic
-│   │   └── remarks_engine.py            # Template-first + LLM-polished report-card remark engine
+│   │   ├── grading.py                   # Automated objective & keyed evaluation
+│   │   └── remarks_engine.py            # Template-first + LLM-polished report-card remark generator
 │   ├── Attendance/                      # Daily & Every-Period modes, Check-in codes, Corrections, Exports
 │   ├── Library/                         # Books catalog, Issue/Return, Fines, Reservations, LibraryPolicy
-│   └── Meetings/                        # Live VideoRoom (CLS/MTG room codes) & RoomParticipant state
+│   └── Meetings/                        # Live VideoRoom (CLS/MTG room codes) & RoomParticipant WebRTC relay
 └── frontend/
+    ├── .dockerignore
+    ├── Dockerfile                       # Multi-stage Node 22 build + Nginx 1.27 SPA container
+    ├── nginx.conf                       # React Router SPA fallback & static asset caching
     ├── index.html
     ├── package.json
     ├── vite.config.js                   # Tailwind CSS v4 plugin & manual vendor chunk splitting
     ├── eslint.config.js
     └── src/
-        ├── App.jsx                      # Lazy-loaded routes & role-protected portal routing
+        ├── App.jsx                      # Lazy-loaded routes, <RequireAuth> & <SessionTimeoutWatcher />
         ├── main.jsx
         ├── index.css
-        ├── assets/                      # Portal illustration images
+        ├── assets/                      # Dashboard screenshots
         ├── context/
         │   └── ThemeContext.jsx         # Light/Dark theme state
         ├── effect/
         │   ├── Typing.jsx
-        │   └── useLenisGsap.js          # Smooth scroll + GSAP ScrollTrigger choreography
+        │   └── useLenisGsap.js          # Lenis smooth scroll + GSAP ScrollTrigger animations
         ├── services/
-        │   ├── api.js                   # Axios instance (http://127.0.0.1:8000) + JWT auto-refresh interceptor
+        │   ├── api.js                   # Axios client + JWT auto-refresh + 401 timeout logout redirect
+        │   ├── authSession.js           # 15-minute idle tracking, JWT expiry & storage helpers
         │   ├── attendanceApi.js
-        │   ├── confirmToast.js          # Toast confirmation dialog helper
+        │   ├── confirmToast.js
         │   ├── examinationsApi.js
         │   ├── libraryApi.js
-        │   └── meetingsApi.js
-        ├── commonform/                  # Reusable registration step components
-        ├── components/                  # Sidebar (green-dot progress), Header, Footer, Three.js canvases, Modals, Grids
+        │   ├── meetingsApi.js
+        │   └── noticesApi.js            # Per-user read notice state & in-flight deduplication
+        ├── commonform/                  # Multi-step registration form components
+        ├── components/                  # Sidebar (scroll progress dot), DashboardHeader, SessionSecurityGuard, 3D Canvases, Modals
         └── pages/
             ├── commonpage/              # Login, Logout, Profile, Notice, TimeTable, MeetingsHub, VideoMeet
             ├── principal/               # PrincipalAttendancePage
@@ -217,16 +257,49 @@ Drishya/ (sms2/)
             └── librarian/               # Dashboard, BookCatalog, IssueReturn, IssuedBooks, Reservations, Policy, Timetable
 ```
 
+</details>
+
 ---
 
 ## Prerequisites
 
-Make sure the following tools are installed on your machine:
-
 - **Git**
-- **Python 3.10+** (`venv` recommended)
-- **Node.js & npm** (compatible with Vite 8 and React 19)
-- *(Optional)* **Redis Server** if you want distributed caching and background Celery workers instead of local fallbacks
+- **Docker & Docker Compose** *(recommended for one-command PostgreSQL + Redis + Celery + Nginx stack)*
+- Or for manual local execution: **Python 3.10+**, **PostgreSQL 16** *(optional locally — SQLite test fallback works offline)*, **Node.js & npm**, and *(optional)* **Redis**
+
+---
+
+## Run with Docker & Docker Compose
+
+1. **Clone the repository and launch the full 5-container stack:**
+
+```bash
+git clone https://github.com/samyaktiwari16/Drishya.git
+cd Drishya
+docker compose up --build -d
+```
+
+2. **Access the running services:**
+   - **Frontend (Nginx + React)**: `http://localhost:5173`
+   - **Backend API & Admin (Gunicorn + Django)**: `http://localhost:8000`
+   - **PostgreSQL 16**: `localhost:5432` (database `drishya`)
+   - **Redis**: internal cache & Celery broker (`redis://redis:6379`)
+
+3. **Common container administration commands:**
+
+```bash
+# Create your private Django Admin / DB superuser inside Docker
+docker compose exec backend python manage.py createsuperuser
+
+# Run the backend automated test suite inside Docker
+docker compose exec backend python manage.py test Users Management Teacher Student Examinations Attendance Library Meetings
+
+# Stream container logs
+docker compose logs -f backend celery frontend
+
+# Stop all containers (add -v to also wipe volumes)
+docker compose down
+```
 
 ---
 
@@ -239,46 +312,48 @@ git clone https://github.com/samyaktiwari16/Drishya.git
 cd Drishya
 ```
 
----
-
 ### 2. Backend Setup (Django)
 
-1. Navigate to `backend/` and create + activate a virtual environment:
+1. Create and activate a virtual environment, then install dependencies:
 
 ```bash
 cd backend
 python3 -m venv venv
 source venv/bin/activate        # On Windows: venv\Scripts\activate
-```
-
-2. Install Python dependencies:
-
-```bash
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-3. Apply database migrations and (optionally) create a Django superuser:
+2. Copy `backend/.env.example` to `backend/.env`, configure PostgreSQL (or leave `DB_ENGINE` / `POSTGRES_DB` unset for local SQLite fallback), and load it into your shell:
+
+```bash
+cp .env.example .env
+set -a; source .env; set +a
+```
+
+3. Run migrations, seed the separate public Demo Principal account, and create your private Django Admin superuser:
 
 ```bash
 python manage.py migrate
-python manage.py createsuperuser
+python manage.py init_demo_accounts
+python manage.py createsuperuser   # Private admin/DB superuser (role defaults to MANAGEMENT)
 ```
 
-4. Start the Django development server (runs at `http://127.0.0.1:8000`, matching `frontend/src/services/api.js`):
+> [!NOTE]
+> `init_demo_accounts` creates a non-superuser **Demo Principal** (`principal` / `Principal@123` via `DEMO_PRINCIPAL_*`, `is_superuser=False, is_staff=False`) whose password is locked against resets or edits. Keep `createsuperuser` private for `/admin/` and database maintenance.
+
+4. Start the Django server (default frontend API URL in `frontend/src/services/api.js` is `http://127.0.0.1:8000`):
 
 ```bash
 python manage.py runserver 127.0.0.1:8000
 ```
 
 > [!TIP]
-> Out of the box (without configuring Redis or SMTP), Django automatically uses local memory caching (`LocMemCache`), synchronous eager execution for Celery tasks (`CELERY_TASK_ALWAYS_EAGER`), and Django's console email backend (`EMAIL_BACKEND`) so emails print directly to your backend terminal.
-
----
+> Without external Redis or SMTP configured, Django automatically uses `LocMemCache`, eager Celery task execution (`CELERY_TASK_ALWAYS_EAGER`), and Django's console email backend (`EMAIL_BACKEND`).
 
 ### 3. Frontend Setup (React + Vite)
 
-Open a new terminal window from the repository root:
+In a new terminal from the repository root:
 
 ```bash
 cd frontend
@@ -286,37 +361,43 @@ npm install
 npm run dev
 ```
 
-Vite starts the frontend dev server at **`http://localhost:5173`**. Open it in your browser while the Django server is running on **`http://127.0.0.1:8000`**.
-
----
+Open **`http://localhost:5173`** in your browser.
 
 ### 4. Optional Services: Redis, Celery, SMTP, OAuth & OpenAI
 
-Copy `backend/.env.example` to `backend/.env`, fill in the values you want to enable, and export them into your shell before starting Django or Celery (`settings.py` reads `os.environ.get(...)` directly):
+Full environment variable reference in [`backend/.env.example`](backend/.env.example):
 
 ```bash
-cd backend
-cp .env.example .env
-set -a; source .env; set +a
-```
+# Database (PostgreSQL)
+DB_ENGINE=postgresql
+POSTGRES_DB=drishya
+POSTGRES_USER=drishya
+POSTGRES_PASSWORD=drishya_pass
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5432
 
-Available environment variables in `backend/.env.example`:
+# Demo Principal & Private Superuser Seeding
+DEMO_PRINCIPAL_USERNAME=principal
+DEMO_PRINCIPAL_EMAIL=principal@drishya.edu
+DEMO_PRINCIPAL_PASSWORD=Principal@123
+ADMIN_SUPERUSER_USERNAME=drishya_admin
+ADMIN_SUPERUSER_EMAIL=admin@drishya.local
+ADMIN_SUPERUSER_PASSWORD=
 
-```bash
 # Caching & Celery Task Queue (Redis)
 REDIS_URL=redis://127.0.0.1:6379/1
 CELERY_BROKER_URL=redis://127.0.0.1:6379/0
 CELERY_RESULT_BACKEND=redis://127.0.0.1:6379/0
 CELERY_TASK_ALWAYS_EAGER=False
 
-# Email / SMTP (Password Reset, Assignment Upload & Test Start Alerts)
+# Email / SMTP
 EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
 EMAIL_HOST=smtp.gmail.com
 EMAIL_PORT=587
 EMAIL_USE_TLS=True
 EMAIL_HOST_USER=your-email@example.com
 EMAIL_HOST_PASSWORD=your-app-password
-DEFAULT_FROM_EMAIL=your-email@example.com
+DEFAULT_FROM_EMAIL="Drishya Support <noreply@drishya.local>"
 FRONTEND_URL=http://localhost:5173
 
 # Social Login (OAuth)
@@ -324,7 +405,7 @@ GOOGLE_CLIENT_ID=your-google-oauth-client-id
 GITHUB_CLIENT_ID=your-github-oauth-client-id
 GITHUB_CLIENT_SECRET=your-github-oauth-client-secret
 
-# Optional AI LLM Layer (Timetable Parsing/Narration & Report-Card Remark Polish)
+# Optional AI LLM Layer (Timetable Agent & Report-Card Remark Polish)
 OPENAI_API_KEY=your-openai-api-key
 OPENAI_TIMETABLE_MODEL=gpt-4o-mini
 OPENAI_REMARKS_MODEL=gpt-4o-mini
@@ -333,7 +414,7 @@ OPENAI_REMARKS_MODEL=gpt-4o-mini
 CDN_URL=
 ```
 
-When `CELERY_TASK_ALWAYS_EAGER=False` and Redis is running, start a Celery worker inside `backend/`:
+When running Redis with `CELERY_TASK_ALWAYS_EAGER=False`, start the Celery worker inside `backend/`:
 
 ```bash
 cd backend
@@ -345,19 +426,14 @@ celery -A Drishya worker -l info
 
 ## Running Tests & Production Builds
 
-### Backend Automated Test Suite
-Run all 8 Django app test suites (`Users`, `Management`, `Teacher`, `Student`, `Examinations`, `Attendance`, `Library`, `Meetings`):
-
 ```bash
+# Backend automated test suite (all 8 Django apps)
 cd backend
 source venv/bin/activate
 python manage.py test Users Management Teacher Student Examinations Attendance Library Meetings
-```
 
-### Frontend Lint & Production Build
-
-```bash
-cd frontend
+# Frontend lint & production build
+cd ../frontend
 npm run lint
 npm run build
 npm run preview
@@ -371,15 +447,15 @@ All backend routes are mounted in `backend/Drishya/urls.py`:
 
 | Prefix | App | Purpose |
 | --- | --- | --- |
-| `/admin/` | Django Admin | Built-in administrative panel |
-| `/users/` | `Users` | Login, JWT refresh, Google/GitHub OAuth, forgot/reset/change password, profile updates, active toggles |
-| `/management/` | `Management` | Principal/Management CRUD, class sections, subjects, notices, AI + OR-Tools timetable endpoints |
-| `/teacher/` | `Teacher` | Teacher assignments, offline marks, directories, teacher class/student endpoints |
-| `/student/` | `Student` | Student dashboard, submissions, marks, directories |
-| `/examinations/` & `/tests/` | `Examinations` | Test authoring, questions, student test-taking, answer inspection, auto/manual grading, remarks |
-| `/attendance/` | `Attendance` | Settings, period configs, daily/period marking, check-in codes, corrections, analytics |
-| `/library/` | `Library` | Book catalog, issue/return, reservations, fines, library policy |
-| `/meetings/` | `Meetings` | Video rooms (`CLASS` / `MEETING`), room codes, participant state |
+| `/admin/` | Django Admin | Private administrative interface |
+| `/users/` | `Users` | Auth, JWT refresh, Google/GitHub OAuth, password lock/reset, common notices/read-tracking & timetable |
+| `/management/` | `Management` | Principal & Management CRUD, class sections, subjects, notices & AI Timetable Studio |
+| `/teacher/` | `Teacher` | Assignments, offline test marks, directories, teacher notices & class views |
+| `/student/` | `Student` | Student profile, coursework uploads, marks & timetable |
+| `/examinations/` & `/tests/` | `Examinations` | Online tests, 8 question types, submissions, auto/manual grading & report-card remarks |
+| `/attendance/` | `Attendance` | Daily & period-wise sessions, check-in codes, corrections & analytics |
+| `/library/` | `Library` | Book catalog, issue/return, reservations, fines & policies |
+| `/meetings/` | `Meetings` | Video rooms (`CLASS` / `MEETING`), room codes & WebRTC signaling |
 
 > [!TIP]
-> To print every registered endpoint path in the terminal, run `python backend/list_urls.py`.
+> Run `python backend/list_urls.py` to print every registered endpoint path in the terminal.

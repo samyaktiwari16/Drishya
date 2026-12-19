@@ -13,12 +13,19 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-t8%(65gg3trubf7^#(iq9l1gc@geu5&6e4ly!4pmcjhz(v1csl'
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-t8%(65gg3trubf7^#(iq9l1gc@geu5&6e4ly!4pmcjhz(v1csl',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'True').lower() == 'true'
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.environ.get('ALLOWED_HOSTS', '*').split(',')
+    if h.strip()
+]
 
 
 # Application definition
@@ -81,13 +88,37 @@ WSGI_APPLICATION = 'Drishya.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-        'CONN_MAX_AGE': 60,
+# Database (PostgreSQL when configured & psycopg driver available; SQLite fallback for offline/unit tests)
+_DB_ENGINE = os.environ.get("DB_ENGINE", "").strip().lower()
+_POSTGRES_DB = os.environ.get("POSTGRES_DB", "").strip()
+_HAS_PSYCOPG = (
+    importlib.util.find_spec("psycopg") is not None
+    or importlib.util.find_spec("psycopg2") is not None
+)
+_USE_POSTGRES_FOR_TESTS = os.environ.get("USE_POSTGRES_FOR_TESTS", "false").lower() == "true"
+
+if (_DB_ENGINE == "postgresql" or _POSTGRES_DB) and _HAS_PSYCOPG and (
+    "test" not in sys.argv or _USE_POSTGRES_FOR_TESTS
+):
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": _POSTGRES_DB or "drishya",
+            "USER": os.environ.get("POSTGRES_USER", "drishya"),
+            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "drishya_pass"),
+            "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
+            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+            "CONN_MAX_AGE": 60,
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": Path(os.environ.get("SQLITE_PATH", str(BASE_DIR / "db.sqlite3"))),
+            "CONN_MAX_AGE": 60,
+        }
+    }
 
 # Caching (Redis via django-redis when configured & available, LocMemCache fallback)
 REDIS_URL = os.environ.get("REDIS_URL", "")
@@ -136,10 +167,12 @@ REST_FRAMEWORK = {
     ],
 
     "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
         "Drishya.throttles.RoleBasedUserRateThrottle",
     ],
 
     "DEFAULT_THROTTLE_RATES": {
+        "anon": "20/hour",
         "user": "100/hour",
         "student": "50/hour",
         "teacher": "100/hour",

@@ -73,6 +73,8 @@ export default function ProfilePage() {
   });
 
   const currentRole = (localStorage.getItem("role") || sessionStorage.getItem("role") || "MANAGEMENT").toUpperCase();
+  const isPrincipalAccount =
+    currentRole === "PRINCIPAL" || (profile?.role || "").toUpperCase() === "PRINCIPAL";
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -365,7 +367,7 @@ export default function ProfilePage() {
                         Overview
                       </button>
 
-                      {!isManagingTarget && (
+                      {!isManagingTarget && !isPrincipalAccount && (
                         <button
                           type="button"
                           onClick={() => setActiveTab("security")}
@@ -820,7 +822,7 @@ export default function ProfilePage() {
                         >
                           {isManagingTarget ? "Cancel" : "Back to Overview"}
                         </button>
-                        {!isManagingTarget && (
+                        {!isManagingTarget && !isPrincipalAccount && (
                         <button
                           type="button"
                           onClick={() => setActiveTab("security")}
@@ -851,7 +853,18 @@ export default function ProfilePage() {
                 </Card>
               )}
 
-              {activeTab === "security" && !isManagingTarget && (
+              {activeTab === "security" && !isManagingTarget && isPrincipalAccount && (
+                <Card>
+                  <div className="flex items-center gap-3 text-amber-700 dark:text-amber-300">
+                    <Lock size={18} />
+                    <p className="text-xs sm:text-sm font-semibold">
+                      Password changes are locked for the public Principal demonstration account.
+                    </p>
+                  </div>
+                </Card>
+              )}
+
+              {activeTab === "security" && !isManagingTarget && !isPrincipalAccount && (
                 <Card>
                   <div className="mb-5 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
                     <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">

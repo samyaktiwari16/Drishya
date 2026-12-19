@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/commonpage/Login";
 import Notification from "./components/Notify";
 import GlobalAnimatedSelects from "./components/GlobalAnimatedSelects";
+import { RequireAuth, SessionTimeoutWatcher } from "./components/SessionSecurityGuard";
 import { ThemeProvider } from "./context/ThemeContext";
 
 // Route-level code splitting for fast initial load & smaller chunks
@@ -105,6 +106,7 @@ function App() {
       <BrowserRouter>
         <Notification />
         <GlobalAnimatedSelects />
+        <SessionTimeoutWatcher />
         <Suspense fallback={<PageLoader />}>
           <Routes>
             {/* Public / Auth */}
@@ -114,111 +116,111 @@ function App() {
             <Route path="/logout" element={<LogoutPage />} />
 
             {/* Universal Profile Route */}
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/management/profile" element={<ProfilePage />} />
-            <Route path="/teacher/profile" element={<ProfilePage />} />
-            <Route path="/student/profile" element={<ProfilePage />} />
-            <Route path="/librarian/profile" element={<ProfilePage />} />
+            <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+            <Route path="/management/profile" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ProfilePage /></RequireAuth>} />
+            <Route path="/teacher/profile" element={<RequireAuth allowedRoles={["TEACHER"]}><ProfilePage /></RequireAuth>} />
+            <Route path="/student/profile" element={<RequireAuth allowedRoles={["STUDENT"]}><ProfilePage /></RequireAuth>} />
+            <Route path="/librarian/profile" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><ProfilePage /></RequireAuth>} />
 
             {/* Universal Gateways */}
-            <Route path="/library" element={<LibraryGateway />} />
-            <Route path="/attendance" element={<AttendanceGateway />} />
-            <Route path="/examinations" element={<ExaminationsGateway />} />
-            <Route path="/tests" element={<ExaminationsGateway />} />
+            <Route path="/library" element={<RequireAuth><LibraryGateway /></RequireAuth>} />
+            <Route path="/attendance" element={<RequireAuth><AttendanceGateway /></RequireAuth>} />
+            <Route path="/examinations" element={<RequireAuth><ExaminationsGateway /></RequireAuth>} />
+            <Route path="/tests" element={<RequireAuth><ExaminationsGateway /></RequireAuth>} />
 
             {/* Librarian Routes */}
-            <Route path="/librarian/dashboard" element={<LibrarianDashboard />} />
-            <Route path="/librarian/books" element={<BookCatalogPage />} />
-            <Route path="/librarian/issue" element={<IssueReturnPage />} />
-            <Route path="/librarian/issued-books" element={<IssuedBooksPage overdueOnly={false} />} />
-            <Route path="/librarian/overdue" element={<IssuedBooksPage overdueOnly={true} />} />
-            <Route path="/librarian/reservations" element={<ReservationsPage />} />
-            <Route path="/librarian/timetable" element={<LibrarianTimetablePage />} />
-            <Route path="/librarian/policy" element={<LibraryPolicyPage />} />
+            <Route path="/librarian/dashboard" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><LibrarianDashboard /></RequireAuth>} />
+            <Route path="/librarian/books" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><BookCatalogPage /></RequireAuth>} />
+            <Route path="/librarian/issue" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><IssueReturnPage /></RequireAuth>} />
+            <Route path="/librarian/issued-books" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><IssuedBooksPage overdueOnly={false} /></RequireAuth>} />
+            <Route path="/librarian/overdue" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><IssuedBooksPage overdueOnly={true} /></RequireAuth>} />
+            <Route path="/librarian/reservations" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><ReservationsPage /></RequireAuth>} />
+            <Route path="/librarian/timetable" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><LibrarianTimetablePage /></RequireAuth>} />
+            <Route path="/librarian/policy" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><LibraryPolicyPage /></RequireAuth>} />
 
             {/* Student Routes */}
-            <Route path="/student/dashboard" element={<StudentDashboard />} />
-            <Route path="/student/attendance" element={<StudentAttendancePage />} />
-            <Route path="/student/examinations" element={<StudentExaminationsPage />} />
-            <Route path="/student/examinations/:testId/take" element={<StudentTestTakingPage />} />
-            <Route path="/student/examinations/take/:testId" element={<StudentTestTakingPage />} />
-            <Route path="/student/library" element={<StudentLibraryPage isTeacher={false} />} />
-            <Route path="/student/assignments" element={<StudentAssignmentsMarksPage />} />
-            <Route path="/student/assignments-marks" element={<StudentAssignmentsMarksPage />} />
-            <Route path="/student/marks" element={<StudentAssignmentsMarksPage />} />
-            <Route path="/student/timetable" element={<StudentTimetablePage />} />
-            <Route path="/student/notices" element={<NoticePage />} />
+            <Route path="/student/dashboard" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentDashboard /></RequireAuth>} />
+            <Route path="/student/attendance" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentAttendancePage /></RequireAuth>} />
+            <Route path="/student/examinations" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentExaminationsPage /></RequireAuth>} />
+            <Route path="/student/examinations/:testId/take" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentTestTakingPage /></RequireAuth>} />
+            <Route path="/student/examinations/take/:testId" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentTestTakingPage /></RequireAuth>} />
+            <Route path="/student/library" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentLibraryPage isTeacher={false} /></RequireAuth>} />
+            <Route path="/student/assignments" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentAssignmentsMarksPage /></RequireAuth>} />
+            <Route path="/student/assignments-marks" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentAssignmentsMarksPage /></RequireAuth>} />
+            <Route path="/student/marks" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentAssignmentsMarksPage /></RequireAuth>} />
+            <Route path="/student/timetable" element={<RequireAuth allowedRoles={["STUDENT"]}><StudentTimetablePage /></RequireAuth>} />
+            <Route path="/student/notices" element={<RequireAuth allowedRoles={["STUDENT"]}><NoticePage /></RequireAuth>} />
 
             {/* Teacher Routes */}
-            <Route path="/teacher/dashboard" element={<TeacherDashboard />} />
-            <Route path="/teacher/academic-results" element={<TeacherAcademicResultsPage />} />
-            <Route path="/teacher/results-evaluation" element={<TeacherAcademicResultsPage />} />
-            <Route path="/teacher/attendance" element={<TeacherAttendancePage />} />
-            <Route path="/teacher/attendance/session/:sessionId" element={<TeacherLiveSessionPage />} />
-            <Route path="/teacher/examinations" element={<TeacherExaminationsPage />} />
-            <Route path="/teacher/library" element={<StudentLibraryPage isTeacher={true} />} />
-            <Route path="/teacher/assignments" element={<TeacherAssignmentsMarksPage />} />
-            <Route path="/teacher/marks" element={<TeacherAssignmentsMarksPage />} />
-            <Route path="/teacher/timetable" element={<TeacherTimetablePage />} />
-            <Route path="/teacher/notices" element={<NoticePage />} />
-            <Route path="/teacher/students-directory" element={<AllStudentsPage />} />
-            <Route path="/teacher/students" element={<AllStudentsPage />} />
-            <Route path="/teacher/teachers/directory" element={<AllTeachersPage />} />
-            <Route path="/teacher/teachers-directory" element={<AllTeachersPage />} />
+            <Route path="/teacher/dashboard" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherDashboard /></RequireAuth>} />
+            <Route path="/teacher/academic-results" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherAcademicResultsPage /></RequireAuth>} />
+            <Route path="/teacher/results-evaluation" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherAcademicResultsPage /></RequireAuth>} />
+            <Route path="/teacher/attendance" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherAttendancePage /></RequireAuth>} />
+            <Route path="/teacher/attendance/session/:sessionId" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherLiveSessionPage /></RequireAuth>} />
+            <Route path="/teacher/examinations" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherExaminationsPage /></RequireAuth>} />
+            <Route path="/teacher/library" element={<RequireAuth allowedRoles={["TEACHER"]}><StudentLibraryPage isTeacher={true} /></RequireAuth>} />
+            <Route path="/teacher/assignments" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherAssignmentsMarksPage /></RequireAuth>} />
+            <Route path="/teacher/marks" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherAssignmentsMarksPage /></RequireAuth>} />
+            <Route path="/teacher/timetable" element={<RequireAuth allowedRoles={["TEACHER"]}><TeacherTimetablePage /></RequireAuth>} />
+            <Route path="/teacher/notices" element={<RequireAuth allowedRoles={["TEACHER"]}><NoticePage /></RequireAuth>} />
+            <Route path="/teacher/students-directory" element={<RequireAuth allowedRoles={["TEACHER", "MANAGEMENT", "PRINCIPAL"]}><AllStudentsPage /></RequireAuth>} />
+            <Route path="/teacher/students" element={<RequireAuth allowedRoles={["TEACHER", "MANAGEMENT", "PRINCIPAL"]}><AllStudentsPage /></RequireAuth>} />
+            <Route path="/teacher/teachers/directory" element={<RequireAuth allowedRoles={["TEACHER", "MANAGEMENT", "PRINCIPAL"]}><AllTeachersPage /></RequireAuth>} />
+            <Route path="/teacher/teachers-directory" element={<RequireAuth allowedRoles={["TEACHER", "MANAGEMENT", "PRINCIPAL"]}><AllTeachersPage /></RequireAuth>} />
 
             {/* Management & Principal Routes */}
-            <Route path="/management/dashboard" element={<ManagementDashboard />} />
-            <Route path="/management/attendance" element={<ManagementAttendancePage />} />
-            <Route path="/management/examinations" element={<ManagementExaminationsPage />} />
-            <Route path="/principal/dashboard" element={<ManagementDashboard />} />
-            <Route path="/principal/attendance" element={<PrincipalAttendancePage />} />
-            <Route path="/principal/examinations" element={<ManagementExaminationsPage />} />
-            <Route path="/management/library" element={<ManagementLibraryPage />} />
-            <Route path="/principal/library" element={<ManagementLibraryPage />} />
-            <Route path="/meetings" element={<MeetingsHubPage />} />
-            <Route path="/meeting" element={<MeetingsHubPage />} />
-            <Route path="/meet" element={<MeetingsHubPage />} />
-            <Route path="/meet/:roomCode" element={<VideoMeetPage />} />
-            <Route path="/live-classes" element={<MeetingsHubPage />} />
-            <Route path="/student/live-classes" element={<MeetingsHubPage />} />
-            <Route path="/student/meetings" element={<MeetingsHubPage />} />
-            <Route path="/student/meeting" element={<MeetingsHubPage />} />
-            <Route path="/teacher/live-classes" element={<MeetingsHubPage />} />
-            <Route path="/teacher/meetings" element={<MeetingsHubPage />} />
-            <Route path="/teacher/meeting" element={<MeetingsHubPage />} />
-            <Route path="/management/meetings" element={<MeetingsHubPage />} />
-            <Route path="/management/meeting" element={<MeetingsHubPage />} />
-            <Route path="/management/live-classes" element={<MeetingsHubPage />} />
-            <Route path="/principal/meetings" element={<MeetingsHubPage />} />
-            <Route path="/principal/meeting" element={<MeetingsHubPage />} />
-            <Route path="/principal/live-classes" element={<MeetingsHubPage />} />
-            <Route path="/librarian/meetings" element={<MeetingsHubPage />} />
-            <Route path="/management/subjects" element={<SubjectsManagementPage />} />
-            <Route path="/management/create-subject" element={<CreateSubject />} />
-            <Route path="/management/create-notice" element={<CreateNotice />} />
-            <Route path="/management/classes" element={<ClassSectionsPage />} />
-            <Route path="/management/class-sections" element={<ClassSectionsPage />} />
-            <Route path="/management/timetable" element={<TimetablePage />} />
-            <Route path="/management/ai-timetable" element={<AgentTimetablePage />} />
-            <Route path="/principal/ai-timetable" element={<AgentTimetablePage />} />
-            <Route path="/management/notices" element={<NoticePage />} />
+            <Route path="/management/dashboard" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ManagementDashboard /></RequireAuth>} />
+            <Route path="/management/attendance" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ManagementAttendancePage /></RequireAuth>} />
+            <Route path="/management/examinations" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ManagementExaminationsPage /></RequireAuth>} />
+            <Route path="/principal/dashboard" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><ManagementDashboard /></RequireAuth>} />
+            <Route path="/principal/attendance" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><PrincipalAttendancePage /></RequireAuth>} />
+            <Route path="/principal/examinations" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><ManagementExaminationsPage /></RequireAuth>} />
+            <Route path="/management/library" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ManagementLibraryPage /></RequireAuth>} />
+            <Route path="/principal/library" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><ManagementLibraryPage /></RequireAuth>} />
+            <Route path="/meetings" element={<RequireAuth><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/meeting" element={<RequireAuth><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/meet" element={<RequireAuth><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/meet/:roomCode" element={<RequireAuth><VideoMeetPage /></RequireAuth>} />
+            <Route path="/live-classes" element={<RequireAuth><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/student/live-classes" element={<RequireAuth allowedRoles={["STUDENT"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/student/meetings" element={<RequireAuth allowedRoles={["STUDENT"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/student/meeting" element={<RequireAuth allowedRoles={["STUDENT"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/teacher/live-classes" element={<RequireAuth allowedRoles={["TEACHER"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/teacher/meetings" element={<RequireAuth allowedRoles={["TEACHER"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/teacher/meeting" element={<RequireAuth allowedRoles={["TEACHER"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/management/meetings" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/management/meeting" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/management/live-classes" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/principal/meetings" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/principal/meeting" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/principal/live-classes" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/librarian/meetings" element={<RequireAuth allowedRoles={["LIBRARIAN"]}><MeetingsHubPage /></RequireAuth>} />
+            <Route path="/management/subjects" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><SubjectsManagementPage /></RequireAuth>} />
+            <Route path="/management/create-subject" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><CreateSubject /></RequireAuth>} />
+            <Route path="/management/create-notice" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><CreateNotice /></RequireAuth>} />
+            <Route path="/management/classes" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ClassSectionsPage /></RequireAuth>} />
+            <Route path="/management/class-sections" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ClassSectionsPage /></RequireAuth>} />
+            <Route path="/management/timetable" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><TimetablePage /></RequireAuth>} />
+            <Route path="/management/ai-timetable" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><AgentTimetablePage /></RequireAuth>} />
+            <Route path="/principal/ai-timetable" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><AgentTimetablePage /></RequireAuth>} />
+            <Route path="/management/notices" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><NoticePage /></RequireAuth>} />
             {/* Directory Full List Routes */}
-            <Route path="/management/students-directory" element={<AllStudentsPage />} />
-            <Route path="/principal/students-directory" element={<AllStudentsPage />} />
-            <Route path="/classes/:classId/students" element={<ClassSectionStudentsPage />} />
-            <Route path="/management/classes/:classId/students" element={<ClassSectionStudentsPage />} />
-            <Route path="/teacher/classes/:classId/students" element={<ClassSectionStudentsPage />} />
-            <Route path="/principal/classes/:classId/students" element={<ClassSectionStudentsPage />} />
-            <Route path="/management/teachers-directory" element={<AllTeachersPage />} />
-            <Route path="/principal/teachers-directory" element={<AllTeachersPage />} />
-            <Route path="/management/librarians-directory" element={<AllLibrariansPage />} />
-            <Route path="/principal/librarians-directory" element={<AllLibrariansPage />} />
+            <Route path="/management/students-directory" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><AllStudentsPage /></RequireAuth>} />
+            <Route path="/principal/students-directory" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><AllStudentsPage /></RequireAuth>} />
+            <Route path="/classes/:classId/students" element={<RequireAuth allowedRoles={["TEACHER", "MANAGEMENT", "PRINCIPAL"]}><ClassSectionStudentsPage /></RequireAuth>} />
+            <Route path="/management/classes/:classId/students" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ClassSectionStudentsPage /></RequireAuth>} />
+            <Route path="/teacher/classes/:classId/students" element={<RequireAuth allowedRoles={["TEACHER", "MANAGEMENT", "PRINCIPAL"]}><ClassSectionStudentsPage /></RequireAuth>} />
+            <Route path="/principal/classes/:classId/students" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><ClassSectionStudentsPage /></RequireAuth>} />
+            <Route path="/management/teachers-directory" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><AllTeachersPage /></RequireAuth>} />
+            <Route path="/principal/teachers-directory" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><AllTeachersPage /></RequireAuth>} />
+            <Route path="/management/librarians-directory" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><AllLibrariansPage /></RequireAuth>} />
+            <Route path="/principal/librarians-directory" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><AllLibrariansPage /></RequireAuth>} />
 
-            <Route path="/management/register-student" element={<StudentRegistration />} />
-            <Route path="/management/register-teacher" element={<TeacherRegistration />} />
-            <Route path="/management/register-staff" element={<TeacherRegistration />} />
+            <Route path="/management/register-student" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><StudentRegistration /></RequireAuth>} />
+            <Route path="/management/register-teacher" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><TeacherRegistration /></RequireAuth>} />
+            <Route path="/management/register-staff" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><TeacherRegistration /></RequireAuth>} />
 
-            {/* Common routes accessible by anyone */}
+            {/* Common routes */}
             <Route path="/timetable" element={<TimetablePage />} />
             <Route path="/notifications" element={<NoticePage />} />
             <Route path="/notices" element={<NoticePage />} />

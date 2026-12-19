@@ -28,6 +28,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../../services/api";
+import {
+  clearAuthSession,
+  recordUserActivity,
+} from "../../services/authSession";
 import ThemeToggle from "../../components/ThemeToggle";
 import TypingText from "../../effect/Typing";
 import ThreeLoginCanvas from "../../components/ThreeLoginCanvas";
@@ -137,7 +141,7 @@ export default function Login() {
   const [selectedRole, setSelectedRole] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-  const [savePassword, setSavePassword] = useState(true);
+  const [savePassword, setSavePassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -351,17 +355,7 @@ export default function Login() {
         return;
       }
 
-      localStorage.removeItem("access");
-      localStorage.removeItem("refresh");
-      localStorage.removeItem("role");
-      localStorage.removeItem("username");
-      localStorage.removeItem("management_level");
-
-      sessionStorage.removeItem("access");
-      sessionStorage.removeItem("refresh");
-      sessionStorage.removeItem("role");
-      sessionStorage.removeItem("username");
-      sessionStorage.removeItem("management_level");
+      clearAuthSession();
 
       const storage = rememberMe ? localStorage : sessionStorage;
       const resolvedUser = username || credentialsUsed?.username || "";
@@ -371,6 +365,7 @@ export default function Login() {
       storage.setItem("role", normalizedRole);
       storage.setItem("username", resolvedUser);
       storage.setItem("management_level", management_level || "");
+      recordUserActivity();
 
       if (savePassword && resolvedUser) {
         try {
@@ -404,8 +399,14 @@ export default function Login() {
     [navigate, rememberMe, savePassword, savedUsernames]
   );
 
-  // Discover OAuth providers & handle /reset-password or /auth/github/callback
+  // Discover OAuth providers, surface timeout message, & handle /auth/github/callback
   useEffect(() => {
+    if (location.state?.timedOut) {
+      setError("Your session timed out after 15 minutes of inactivity. Please sign in again.");
+    } else if (location.state?.authRequired) {
+      setError("Please sign in with your credentials to continue.");
+    }
+
     api
       .get("/users/auth/providers/")
       .then((res) => {
@@ -656,21 +657,6 @@ export default function Login() {
 
               {/* Form */}
               <form method="post" autoComplete="on" onSubmit={handleSubmit} className="space-y-4">
-                {savedUsernames.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400">Saved accounts:</span>
-                    {savedUsernames.map((uname) => (
-                      <button
-                        key={uname}
-                        type="button"
-                        onClick={() => setForm((prev) => ({ ...prev, username: uname }))}
-                        className="rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-0.5 text-[11px] font-medium text-emerald-300 hover:border-emerald-500/60 transition-colors cursor-pointer"
-                      >
-                        {uname}
-                      </button>
-                    ))}
-                  </div>
-                )}
 
                 {/* Username */}
                 <div>

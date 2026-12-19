@@ -15,6 +15,7 @@ import {
 import ThemeToggle from "../../components/ThemeToggle";
 import ThreeSchoolLogoutCanvas from "../../components/ThreeSchoolLogoutCanvas";
 import Background3D from "../../components/BannerBg";
+import { clearAuthSession } from "../../services/authSession";
 
 const TOTAL_COUNTDOWN = 8;
 
@@ -28,11 +29,7 @@ export default function LogoutPage() {
 
   // Clear credentials & session immediately on mount
   useEffect(() => {
-    localStorage.removeItem("access");
-    localStorage.removeItem("refresh");
-    localStorage.removeItem("role");
-    localStorage.removeItem("username");
-    localStorage.removeItem("management_level");
+    clearAuthSession();
     sessionStorage.clear();
   }, []);
 

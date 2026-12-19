@@ -223,6 +223,11 @@ class ForgotPasswordView(APIView):
 
         if users.count() == 1:
             user = users.first()
+            if (user.role or "").upper() == "PRINCIPAL":
+                return Response(
+                    {"detail": "Principal account password cannot be changed or reset."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = default_token_generator.make_token(user)
             otp = f"{secrets.randbelow(900000) + 100000}"
@@ -303,6 +308,12 @@ class ResetPasswordView(APIView):
             user = candidate
             cache.delete(_otp_cache_key(user.pk))
 
+        if (user.role or "").upper() == "PRINCIPAL":
+            return Response(
+                {"message": "Principal account password cannot be changed or reset."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         user.set_password(data["new_password"])
         user.save(update_fields=["password"])
 
@@ -334,6 +345,12 @@ class ChangePasswordView(APIView):
         data = serializer.validated_data
 
         user = request.user
+        if (user.role or "").upper() == "PRINCIPAL":
+            return Response(
+                {"detail": "Principal account password cannot be changed."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         if not user.check_password(data["current_password"]):
             return Response(
                 {"current_password": ["Current password is incorrect."]},

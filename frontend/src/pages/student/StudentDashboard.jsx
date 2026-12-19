@@ -49,7 +49,6 @@ import {
   getUnreadNoticeCount,
   subscribeNoticesRead,
 } from "../../services/noticesApi";
-import studentIllustration from "../../assets/student_illustration.jpg";
 import Sidebar from "../../components/Sidebar";
 import ThemeToggle from "../../components/ThemeToggle";
 import Modal from "../../components/Modal";
@@ -456,19 +455,6 @@ export default function StudentDashboard() {
             />
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
-                <div data-speed="-12" className="gsap-parallax relative shrink-0">
-                  <div className="size-20 sm:size-24 rounded-2xl overflow-hidden border-2 border-emerald-500/30 shadow-lg shadow-emerald-950/50 bg-emerald-900/40">
-                    <img
-                      src={studentIllustration}
-                      alt="Student Learning"
-                      className="size-full object-cover"
-                    />
-                  </div>
-                  <span className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full bg-emerald-500 text-white text-[10px] font-bold border-2 border-slate-950">
-                    🎓
-                  </span>
-                </div>
-
                 <div className="space-y-1.5 max-w-xl">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-semibold text-emerald-300 border border-emerald-400/20">

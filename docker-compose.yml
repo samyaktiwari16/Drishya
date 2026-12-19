@@ -1,0 +1,131 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: drishya-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-drishya}
+      POSTGRES_USER: ${POSTGRES_USER:-drishya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drishya_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-drishya} -d ${POSTGRES_DB:-drishya}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: drishya-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: drishya-backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env.example
+    environment:
+      DEBUG: ${DEBUG:-True}
+      SECRET_KEY: ${SECRET_KEY:-django-insecure-change-me-in-production}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
+      DB_ENGINE: postgresql
+      POSTGRES_DB: ${POSTGRES_DB:-drishya}
+      POSTGRES_USER: ${POSTGRES_USER:-drishya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drishya_pass}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/1
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      CELERY_TASK_ALWAYS_EAGER: "false"
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      RUN_MIGRATIONS: "true"
+      SEED_DEMO_ACCOUNTS: ${SEED_DEMO_ACCOUNTS:-true}
+      DEMO_PRINCIPAL_USERNAME: ${DEMO_PRINCIPAL_USERNAME:-principal}
+      DEMO_PRINCIPAL_EMAIL: ${DEMO_PRINCIPAL_EMAIL:-principal@drishya.edu}
+      DEMO_PRINCIPAL_PASSWORD: ${DEMO_PRINCIPAL_PASSWORD:-Principal@123}
+      ADMIN_SUPERUSER_USERNAME: ${ADMIN_SUPERUSER_USERNAME:-drishya_admin}
+      ADMIN_SUPERUSER_EMAIL: ${ADMIN_SUPERUSER_EMAIL:-admin@drishya.local}
+      ADMIN_SUPERUSER_PASSWORD: ${ADMIN_SUPERUSER_PASSWORD:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - media_data:/app/media
+      - static_data:/app/staticfiles
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/users/auth/providers/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  celery:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: drishya-celery
+    restart: unless-stopped
+    command: ["celery", "-A", "Drishya", "worker", "-l", "info"]
+    env_file:
+      - ./backend/.env.example
+    environment:
+      DEBUG: ${DEBUG:-True}
+      SECRET_KEY: ${SECRET_KEY:-django-insecure-change-me-in-production}
+      DB_ENGINE: postgresql
+      POSTGRES_DB: ${POSTGRES_DB:-drishya}
+      POSTGRES_USER: ${POSTGRES_USER:-drishya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drishya_pass}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/1
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      CELERY_TASK_ALWAYS_EAGER: "false"
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      RUN_MIGRATIONS: "false"
+    volumes:
+      - media_data:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    container_name: drishya-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_data:
+  static_data:

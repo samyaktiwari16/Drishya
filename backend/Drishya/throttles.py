@@ -3,12 +3,6 @@ from rest_framework.throttling import UserRateThrottle
 
 
 class RoleBasedUserRateThrottle(UserRateThrottle):
-    """
-    Role-aware hourly UserRateThrottle:
-    - STUDENT: 50 requests/hour
-    - TEACHER, LIBRARIAN: 100 requests/hour
-    - MANAGEMENT, PRINCIPAL: 200 requests/hour
-    """
 
     scope = "user"
 
@@ -21,11 +15,12 @@ class RoleBasedUserRateThrottle(UserRateThrottle):
     }
 
     DEFAULT_RATES = {
-        "student": "50/hour",
-        "teacher": "100/hour",
-        "librarian": "100/hour",
-        "management": "200/hour",
-        "principal": "200/hour",
+        "users": "100/hour",
+        "student": "200/hour",
+        "teacher": "500/hour",
+        "librarian": "500/hour",
+        "management": "1000/hour",
+        "principal": "1000/hour",
     }
 
     def get_rate_for_scope(self, scope):

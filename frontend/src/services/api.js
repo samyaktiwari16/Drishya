@@ -1,8 +1,9 @@
 
 
 import axios from "axios";
+import { clearAuthSession, isJwtExpired } from "./authSession";
 
-const BASE_URL = "http://127.0.0.1:8000";
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -51,7 +52,15 @@ api.interceptors.response.use(
     const refresh =
       localStorage.getItem("refresh") || sessionStorage.getItem("refresh");
 
-    if (!refresh) {
+    if (!refresh || isJwtExpired(refresh)) {
+      clearAuthSession();
+      if (
+        typeof window !== "undefined" &&
+        window.location.pathname !== "/" &&
+        window.location.pathname !== "/logout"
+      ) {
+        window.location.replace("/");
+      }
       return Promise.reject(error);
     }
 
@@ -81,11 +90,12 @@ api.interceptors.response.use(
       originalRequest.headers.Authorization = `Bearer ${newToken}`;
       return api(originalRequest);
     } catch (refreshErr) {
-      localStorage.removeItem("access");
-      localStorage.removeItem("refresh");
-      sessionStorage.removeItem("access");
-      sessionStorage.removeItem("refresh");
-      if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      clearAuthSession();
+      if (
+        typeof window !== "undefined" &&
+        window.location.pathname !== "/" &&
+        window.location.pathname !== "/logout"
+      ) {
         window.location.replace("/");
       }
       return Promise.reject(refreshErr);
