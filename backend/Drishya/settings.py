@@ -90,25 +90,25 @@ WSGI_APPLICATION = 'Drishya.wsgi.application'
 
 # Database (PostgreSQL when configured & psycopg driver available; SQLite fallback for offline/unit tests)
 _DB_ENGINE = os.environ.get("DB_ENGINE", "").strip().lower()
-_POSTGRES_DB = os.environ.get("POSTGRES_DB", "").strip()
+
 _HAS_PSYCOPG = (
     importlib.util.find_spec("psycopg") is not None
     or importlib.util.find_spec("psycopg2") is not None
 )
-_USE_POSTGRES_FOR_TESTS = os.environ.get("USE_POSTGRES_FOR_TESTS", "false").lower() == "true"
 
-if (_DB_ENGINE == "postgresql" or _POSTGRES_DB) and _HAS_PSYCOPG and (
-    "test" not in sys.argv or _USE_POSTGRES_FOR_TESTS
-):
+if _DB_ENGINE == "postgresql" and _HAS_PSYCOPG:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": _POSTGRES_DB or "drishya",
-            "USER": os.environ.get("POSTGRES_USER", "drishya"),
-            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "drishya_pass"),
-            "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
+            "NAME": os.environ.get("POSTGRES_DB", "postgres"),
+            "USER": os.environ.get("POSTGRES_USER", "postgres"),
+            "PASSWORD": os.environ["POSTGRES_PASSWORD"],
+            "HOST": os.environ["POSTGRES_HOST"],
             "PORT": os.environ.get("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": 60,
+            "OPTIONS": {
+                "sslmode": "require",
+            },
         }
     }
 else:
@@ -116,7 +116,6 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": Path(os.environ.get("SQLITE_PATH", str(BASE_DIR / "db.sqlite3"))),
-            "CONN_MAX_AGE": 60,
         }
     }
 
