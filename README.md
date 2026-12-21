@@ -40,16 +40,11 @@
 
 | Portal | Scope & Key Capabilities |
 | --- | --- |
-
-- **Principal** Institutional oversight across student/staff directories, academic analytics (KPI cards, graphs, charts), attendance summaries, library stock, circulars, and **Principal/Management/Teacher video meetings** (`MTG-XXX-XXX`). Can activate/deactivate `MANAGEMENT_HEAD` accounts. Demo Principal password is locked against modification. 
-
-- **Management (`HEAD` & `STAFF`)** Registers and manages teachers, students, librarians, class sections, subjects, allocations, notices, examination analytics, attendance policies, library inventory overview, and the **AI Timetable Studio**. Both Head and Staff can toggle active status for Teachers, Students, and Librarians. 
-
-- **Teacher**  Manages assigned class rosters and timetables, conducts daily or per-period attendance sessions, creates due-date assignments, authors multi-format online tests, inspects student answers, approves report-card remarks, views `TeacherAcademicResultsPage`, and hosts **live online classes** (`CLS-XXX-XXX`). 
-
-- **Student** Views personal timetable, class teacher info, KPIs, unread-aware notices, assignment uploads (locked after `due_date`), timed online exams with auto-submit, published results/remarks, attendance self-check-in codes, library catalog, and live classes.
-
-- **Librarian** Maintains physical book catalog (ISBN, shelf, copies, cover image), issues and returns books, manages student reservations, enforces overdue fine policies (`LibraryPolicy`), and inspects school timetables and notices. 
+| **Principal** | Dedicated `Principal` app & command-center dashboard (`/principal/dashboard`). Full institutional oversight across Management (`HEAD` & `STAFF`), Teachers, Librarians, Students, classes, subjects, notices, examinations, attendance summaries, library stock, and **Principal/Management/Teacher video meetings** (`MTG-XXX-XXX`). Can activate/deactivate any user account (`MANAGEMENT_HEAD`, `MANAGEMENT_STAFF`, `TEACHER`, `LIBRARIAN`, `STUDENT`). Single-Principal DB constraint (`only_one_principal`); Principal password is locked against modification and kept separate from the private Django Admin superuser. |
+| **Management (`HEAD` & `STAFF`)** | Registers and manages teachers, students, librarians, class sections, subjects, allocations, notices, examination analytics, attendance policies, library inventory overview, and the **AI Timetable Studio**. Both Head and Staff can toggle active status for Teachers, Students, and Librarians. |
+| **Teacher** | Manages assigned class rosters and timetables, conducts daily or per-period attendance sessions, creates due-date assignments, authors multi-format online tests, inspects student answers, approves report-card remarks, views `TeacherAcademicResultsPage`, and hosts **live online classes** (`CLS-XXX-XXX`). |
+| **Student** | Views personal timetable, class teacher info, KPIs, unread-aware notices, assignment uploads (locked after `due_date`), timed online exams with auto-submit, published results/remarks, attendance self-check-in codes, library catalog, and live classes. |
+| **Librarian** | Maintains physical book catalog (ISBN, shelf, copies, cover image), issues and returns books, manages student reservations, enforces overdue fine policies (`LibraryPolicy`), and inspects school timetables and notices. |
 
 ---
 
@@ -61,9 +56,13 @@
 
 - **15-Minute Idle Timeout & Route Guards**: `SessionTimeoutWatcher` and `RequireAuth` (`SessionSecurityGuard.jsx`, `authSession.js`) enforce credentialed access across all portal routes, log out inactive users after 15 minutes (with a 1-minute warning), and redirect to `/`.
 
-- **Principal Password Protection & Account Separation**: `init_demo_accounts` creates a non-superuser demo Principal (`is_superuser=False, is_staff=False`) separate from the private Django Admin superuser (`role=MANAGEMENT`). Password reset, forgot-password OTP, and profile password changes are blocked (`403`) for the Principal account.
+- **Shared Registration Base Serializer**: `BaseUserRegistrationSerializer` (`Users/serializers.py`) enforces mandatory, non-blank `username`, `email`, `first_name`, `last_name`, `password1`, and `password2` across Management (`HEAD` & `STAFF`), Teacher, Student, and Librarian registration serializers—with centralized case-insensitive duplicate checks, password matching (reported on `password2`), and Django `validate_password` checks.
 
-- **Role-Based API Rate Limiting**: Custom `RoleBasedUserRateThrottle` (`Drishya/throttles.py`) limits API usage per hour by role: **`50/hr` Student**, **`100/hr` Teacher & Librarian**, and **`200/hr` Management & Principal**.
+- **Principal App, Protection & Account Separation**: Dedicated `Principal` Django app (`backend/Principal/`) with `PrincipalProfile`, `IsPrincipal` permissions, and `/principal/*` APIs backing `PrincipalDashboard.jsx`. Created via `python manage.py create_principal` (interactive, CLI flags, or `PRINCIPAL_*` env vars—ideal for Render Shell) or `init_demo_accounts` as a non-superuser account (`is_superuser=False, is_staff=False`) separate from the private Django Admin superuser (`role=MANAGEMENT`). Password reset, forgot-password OTP, and profile password changes are blocked (`403`) for the Principal account.
+
+- **Role-Based API Rate Limiting**: Custom `RoleBasedUserRateThrottle` (`Drishya/throttles.py`) reads `DEFAULT_THROTTLE_RATES` (`Drishya/settings.py`) per hour by role: **`20/hr` Anon**, **`100/hr` Default User**, **`200/hr` Student**, **`500/hr` Teacher & Librarian**, **`1000/hr` Management**, and **`2000/hr` Principal**.
+
+- **CORS, CSRF & Conditional PostgreSQL SSL**: `settings.py` automatically builds `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` from `CORS_ALLOWED_ORIGINS` env plus `FRONTEND_URL` (and local Vite origins when `DEBUG=True`), and applies `sslmode` (`POSTGRES_SSLMODE`, default `require`) only for remote PostgreSQL hosts (skipping `localhost`, `127.0.0.1`, and `postgres`).
 
 - **Asynchronous Celery + Redis Emails**: Dispatches HTML + plain-text emails (`Users/tasks.py`) on password reset requests, new assignments created by teachers, student assignment submissions, published/started tests, and newly started live classes—with automatic local fallback (`CELERY_TASK_ALWAYS_EAGER` + `LocMemCache`) when Redis is absent.
 
@@ -163,8 +162,9 @@
 Drop PNG captures into `docs/screenshots/` and paste any of these Markdown lines below the portal galleries:
 
 ```markdown
-![Login Page (3D Three.js Scene & OAuth)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
-![Logout Page (Interactive 3D School Scene)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
+[![Login Page (3D Three.js Scene & OAuth)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
+[![Logout Page (Interactive 3D School Scene)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
+![Principal Command Center Dashboard](docs/screenshots/05-principal-dashboard.png)
 ![Librarian Dashboard & Inventory Overview](docs/screenshots/06-librarian-dashboard.png)
 ![AI Timetable Generator & Clash-Free Grid](docs/screenshots/07-ai-timetable-studio.png)
 ![Teacher Exam Builder & Answer Inspection Modal](docs/screenshots/08-examinations-teacher.png)
@@ -196,17 +196,21 @@ Drishya/ (sms2/)
 │   ├── list_urls.py                     # Utility script to print all registered API routes
 │   ├── requirements.txt
 │   ├── Drishya/                         # Core Django project configuration
-│   │   ├── settings.py                  # PostgreSQL/SQLite DB, JWT, Throttling, Redis, Celery, SMTP, OAuth, CDN
-│   │   ├── throttles.py                 # RoleBasedUserRateThrottle (50/hr Student, 100/hr Teacher/Lib, 200/hr Mgmt/Prin)
+│   │   ├── settings.py                  # PostgreSQL/SQLite DB, SSL, CORS/CSRF, JWT, Throttling, Redis, Celery, SMTP, OAuth, CDN
+│   │   ├── throttles.py                 # RoleBasedUserRateThrottle (reads DEFAULT_THROTTLE_RATES by role)
 │   │   ├── urls.py                      # Root API URL mounts
 │   │   ├── celery.py                    # Celery app & thread-pool/eager fallback
 │   │   ├── cache_utils.py               # Versioned cache helpers
 │   │   ├── middleware.py
 │   │   ├── asgi.py
 │   │   └── wsgi.py
-│   ├── Users/                           # Custom User model, JWT, OAuth, Password lock/flows, Celery mail tasks
+│   ├── Users/                           # Custom User model, JWT, OAuth, BaseUserRegistrationSerializer, Celery mail tasks
+│   │   ├── serializers.py               # BaseUserRegistrationSerializer, JWT & password flow serializers
 │   │   └── management/commands/
 │   │       └── init_demo_accounts.py    # Seeds separate non-superuser Demo Principal & private Superuser
+│   ├── Principal/                       # Dedicated Principal app (PrincipalProfile, IsPrincipal, full user toggle & overview)
+│   │   └── management/commands/
+│   │       └── create_principal.py      # Shell command to create the single normal Principal account (Render Shell ready)
 │   ├── Management/                      # Admin APIs, ClassSections, Subjects, Notices, NoticeRead, AI Timetable
 │   │   ├── timetable_agent.py           # LLM/structured prompt parser, roster validator & narrator
 │   │   └── timetable_solver.py          # Google OR-Tools CP-SAT clash-free solver
@@ -249,7 +253,7 @@ Drishya/ (sms2/)
         ├── components/                  # Sidebar (scroll progress dot), DashboardHeader, SessionSecurityGuard, 3D Canvases, Modals
         └── pages/
             ├── commonpage/              # Login, Logout, Profile, Notice, TimeTable, MeetingsHub, VideoMeet
-            ├── principal/               # PrincipalAttendancePage
+            ├── principal/               # PrincipalDashboard, PrincipalAttendancePage
             ├── management/              # Dashboard, AgentTimetablePage, Directories, ClassSections, Subjects, Exams, Library
             ├── teacher/                 # Dashboard, LiveSession, Exams, AssignmentsMarks, AcademicResults, Attendance, Timetable
             ├── student/                 # Dashboard, TestTaking, Exams, AssignmentsMarks, Attendance, Library, Timetable
@@ -289,7 +293,7 @@ docker compose up --build -d
 docker compose exec backend python manage.py createsuperuser
 
 # Run the backend automated test suite inside Docker
-docker compose exec backend python manage.py test Users Management Teacher Student Examinations Attendance Library Meetings
+docker compose exec backend python manage.py test Users Principal Management Teacher Student Examinations Attendance Library Meetings
 
 # Stream container logs
 docker compose logs -f backend celery frontend
@@ -328,16 +332,17 @@ cp .env.example .env
 set -a; source .env; set +a
 ```
 
-3. Run migrations, seed the separate public Demo Principal account, and create your private Django Admin superuser:
+3. Run migrations, create the separate normal Principal account, and create your private Django Admin superuser:
 
 ```bash
 python manage.py migrate
-python manage.py init_demo_accounts
+python manage.py create_principal  # Interactive, CLI flags, or PRINCIPAL_* env vars (Render Shell ready)
+# OR: python manage.py init_demo_accounts
 python manage.py createsuperuser   # Private admin/DB superuser (role defaults to MANAGEMENT)
 ```
 
 > [!NOTE]
-> `init_demo_accounts` creates a non-superuser **Demo Principal** (`principal` / `Principal@123` via `DEMO_PRINCIPAL_*`, `is_superuser=False, is_staff=False`) whose password is locked against resets or edits. Keep `createsuperuser` private for `/admin/` and database maintenance.
+> `create_principal` (and `init_demo_accounts`) creates a non-superuser **Principal** (`is_superuser=False, is_staff=False`) whose password is locked against resets or edits. Only one `PRINCIPAL` account is permitted (`only_one_principal` DB constraint). Keep `createsuperuser` private for `/admin/` and database maintenance.
 
 4. Start the Django server (default frontend API URL in `frontend/src/services/api.js` is `http://127.0.0.1:8000`):
 
@@ -372,8 +377,18 @@ POSTGRES_USER=drishya
 POSTGRES_PASSWORD=drishya_pass
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
+POSTGRES_SSLMODE=require          # Applied automatically for remote hosts only
 
-# Demo Principal & Private Superuser Seeding
+# CORS / Frontend Origin
+FRONTEND_URL=http://localhost:5173
+CORS_ALLOWED_ORIGINS=https://your-frontend.vercel.app
+
+# Principal Account Creation (create_principal / init_demo_accounts)
+PRINCIPAL_USERNAME=principal
+PRINCIPAL_EMAIL=principal@drishya.edu
+PRINCIPAL_PASSWORD=
+PRINCIPAL_FIRST_NAME=Campus
+PRINCIPAL_LAST_NAME=Principal
 DEMO_PRINCIPAL_USERNAME=principal
 DEMO_PRINCIPAL_EMAIL=principal@drishya.edu
 DEMO_PRINCIPAL_PASSWORD=Principal@123
@@ -395,7 +410,6 @@ EMAIL_USE_TLS=True
 EMAIL_HOST_USER=your-email@example.com
 EMAIL_HOST_PASSWORD=your-app-password
 DEFAULT_FROM_EMAIL="Drishya Support <noreply@drishya.local>"
-FRONTEND_URL=http://localhost:5173
 
 # Social Login (OAuth)
 GOOGLE_CLIENT_ID=your-google-oauth-client-id
@@ -424,10 +438,10 @@ celery -A Drishya worker -l info
 ## Running Tests & Production Builds
 
 ```bash
-# Backend automated test suite (all 8 Django apps)
+# Backend automated test suite (all 9 Django apps)
 cd backend
 source venv/bin/activate
-python manage.py test Users Management Teacher Student Examinations Attendance Library Meetings
+python manage.py test Users Principal Management Teacher Student Examinations Attendance Library Meetings
 
 # Frontend lint & production build
 cd ../frontend
@@ -446,7 +460,8 @@ All backend routes are mounted in `backend/Drishya/urls.py`:
 | --- | --- | --- |
 | `/admin/` | Django Admin | Private administrative interface |
 | `/users/` | `Users` | Auth, JWT refresh, Google/GitHub OAuth, password lock/reset, common notices/read-tracking & timetable |
-| `/management/` | `Management` | Principal & Management CRUD, class sections, subjects, notices & AI Timetable Studio |
+| `/principal/` | `Principal` | Principal profile, dashboard stats, school-wide overview, user directories & activate/deactivate controls |
+| `/management/` | `Management` | Management CRUD, class sections, subjects, notices & AI Timetable Studio |
 | `/teacher/` | `Teacher` | Assignments, offline test marks, directories, teacher notices & class views |
 | `/student/` | `Student` | Student profile, coursework uploads, marks & timetable |
 | `/examinations/` & `/tests/` | `Examinations` | Online tests, 8 question types, submissions, auto/manual grading & report-card remarks |
@@ -474,7 +489,7 @@ Contributions are **warmly welcomed** to help make **Drishya** even better! Whet
    git commit -m "feat: describe your change"
    ```
 4. **Verify locally** before pushing:
-   - Backend: `python manage.py test Users Management Teacher Student Examinations Attendance Library Meetings`
+   - Backend: `python manage.py test Users Principal Management Teacher Student Examinations Attendance Library Meetings`
    - Frontend: `npm run build`
 5. **Push to your fork** and open a **Pull Request** describing what you changed and why:
    ```bash
