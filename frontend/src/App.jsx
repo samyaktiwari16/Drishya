@@ -46,6 +46,7 @@ const ManagementLibraryPage = lazy(() => import("./pages/management/ManagementLi
 
 // Attendance Pages
 const ManagementAttendancePage = lazy(() => import("./pages/management/ManagementAttendancePage"));
+const PrincipalDashboard = lazy(() => import("./pages/principal/PrincipalDashboard"));
 const PrincipalAttendancePage = lazy(() => import("./pages/principal/PrincipalAttendancePage"));
 const TeacherAttendancePage = lazy(() => import("./pages/teacher/TeacherAttendancePage"));
 const TeacherLiveSessionPage = lazy(() => import("./pages/teacher/TeacherLiveSessionPage"));
@@ -172,7 +173,7 @@ function App() {
             <Route path="/management/dashboard" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ManagementDashboard /></RequireAuth>} />
             <Route path="/management/attendance" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ManagementAttendancePage /></RequireAuth>} />
             <Route path="/management/examinations" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ManagementExaminationsPage /></RequireAuth>} />
-            <Route path="/principal/dashboard" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><ManagementDashboard /></RequireAuth>} />
+            <Route path="/principal/dashboard" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><PrincipalDashboard /></RequireAuth>} />
             <Route path="/principal/attendance" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><PrincipalAttendancePage /></RequireAuth>} />
             <Route path="/principal/examinations" element={<RequireAuth allowedRoles={["PRINCIPAL"]}><ManagementExaminationsPage /></RequireAuth>} />
             <Route path="/management/library" element={<RequireAuth allowedRoles={["MANAGEMENT", "PRINCIPAL"]}><ManagementLibraryPage /></RequireAuth>} />

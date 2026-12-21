@@ -13,13 +13,14 @@ from .models import (
     Timetable,
     Notice,
 )
+from Users.serializers import BaseUserRegistrationSerializer
 from Teacher.models import TeacherProfile
 from Library.models import LibrarianProfile
 
 User = get_user_model()
 
 
-class StaffRegisterSerializer(serializers.Serializer):
+class StaffRegisterSerializer(BaseUserRegistrationSerializer):
     """
     Unified staff registration serializer for:
     - Teacher
@@ -37,13 +38,6 @@ class StaffRegisterSerializer(serializers.Serializer):
 
     role = serializers.ChoiceField(choices=ROLE_CHOICES, default="TEACHER")
 
-    username = serializers.CharField(write_only=True)
-    email = serializers.EmailField(write_only=True)
-    password1 = serializers.CharField(write_only=True, required=True, allow_blank=False)
-    password2 = serializers.CharField(write_only=True, required=True, allow_blank=False)
-    first_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    last_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
-
     contact_number = serializers.CharField(required=True, allow_blank=True)
     blood_group = serializers.CharField(required=True, allow_blank=True)
     gender = serializers.CharField(required=True, allow_blank=True)
@@ -58,16 +52,6 @@ class StaffRegisterSerializer(serializers.Serializer):
     qualification = serializers.CharField()
     profile_picture = serializers.ImageField(required=False, allow_null=True)
 
-    def validate_username(self, value):
-        if User.objects.filter(username=value).exists():
-            raise serializers.ValidationError("A user with this username already exists.")
-        return value
-
-    def validate_email(self, value):
-        if User.objects.filter(email=value).exists():
-            raise serializers.ValidationError("A user with this email already exists.")
-        return value
-
     def validate_joining_date(self, value):
         if value < timezone.localdate():
             raise serializers.ValidationError(
@@ -76,16 +60,7 @@ class StaffRegisterSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
-        pwd1 = attrs.get("password1")
-        pwd2 = attrs.get("password2")
-        if pwd1 or pwd2:
-            if pwd1 != pwd2:
-                raise serializers.ValidationError({"password1": "Passwords do not match."})
-            attrs["password1"] = pwd1
-        if not attrs.get("password1"):
-            raise serializers.ValidationError({"password1": "Password is required."})
-        if len(attrs.get("password1", "")) < 8:
-            raise serializers.ValidationError({"password1": "Password must be at least 8 characters."})
+        attrs = super().validate(attrs)
 
         emp_id = attrs.get("employee_id")
         role = attrs.get("role")
@@ -135,24 +110,9 @@ class StaffRegisterSerializer(serializers.Serializer):
     @transaction.atomic
     def create(self, validated_data):
         role = validated_data.pop("role")
-        username = validated_data.pop("username")
-        email = validated_data.pop("email")
-        password1 = validated_data.pop("password1")
-        password2 = validated_data.pop("password2")
-        first_name = validated_data.pop("first_name", "")
-        last_name = validated_data.pop("last_name", "")
-
         user_role = "MANAGEMENT" if role in ["MANAGEMENT_STAFF", "MANAGEMENT_HEAD"] else role
 
-        user = User.objects.create_user(
-            username=username,
-            email=email,
-            password=password1,
-            first_name=first_name,
-            last_name=last_name,
-            role=user_role,
-            is_active=True,
-        )
+        user = self.create_user(validated_data, role=user_role, is_active=True)
 
         if role == "TEACHER":
             profile = TeacherProfile.objects.create(user=user, **validated_data)

@@ -1,5 +1,4 @@
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -15,78 +14,43 @@ from .models import (
 from Management.models import (
     TeacherClassSubject,
 )
+from Users.serializers import BaseUserRegistrationSerializer
 
 
-User = get_user_model()
+class TeacherRegisterSerializer(BaseUserRegistrationSerializer, serializers.ModelSerializer):
 
-# class TeacherRegisterSerializer(serializers.ModelSerializer):
-#     username = serializers.CharField(write_only=True)
-#     email = serializers.EmailField(write_only=True)
-#     password = serializers.CharField(
-#         write_only=True,
-#         min_length=8
-#     )
-#     first_name = serializers.CharField(write_only=True)
-#     last_name = serializers.CharField(write_only=True)
+    class Meta:
+        model = TeacherProfile
+        fields = BaseUserRegistrationSerializer.USER_FIELDS + (
+            "contact_number",
+            "blood_group",
+            "gender",
+            "dob",
+            "father_name",
+            "mother_name",
+            "address",
+            "joining_date",
+            "employee_id",
+            "year_of_experience",
+            "qualification",
+            "profile_picture",
+        )
 
-#     class Meta:
-#         model = TeacherProfile
-#         fields = (
-#             "username",
-#             "email",
-#             "password",
-#             "first_name",
-#             "last_name",
+    def validate_joining_date(self, value):
+        if value < timezone.localdate():
+            raise serializers.ValidationError(
+                "Joining date cannot be before account creation date."
+            )
+        return value
 
-#             "contact_number",
-#             "blood_group",
-#             "gender",
-#             "dob",
-#             "father_name",
-#             "mother_name",
-#             "address",
-
-#             "joining_date",
-#             "employee_id",
-#             "year_of_experience",
-#             "qualification",
-#             "profile_picture",
-#         )
-
-#     def validate_joining_date(self, value):
-#         if value < timezone.localdate():
-#             raise serializers.ValidationError(
-#                 "Joining date cannot be before account creation date."
-#             )
-
-#         return value
-
-#     @transaction.atomic
-#     def create(self, validated_data):
-
-#         username = validated_data.pop("username")
-#         email = validated_data.pop("email")
-#         password = validated_data.pop("password")
-
-#         first_name = validated_data.pop("first_name", "")
-#         last_name = validated_data.pop("last_name", "")
-
-#         user = User.objects.create_user(
-#             username=username,
-#             email=email,
-#             password=password,
-#             first_name=first_name,
-#             last_name=last_name,
-#             role="TEACHER",
-#             is_active=True,
-#         )
-
-#         teacher = TeacherProfile.objects.create(
-#             user=user,
-#             **validated_data
-#         )
-
-#         return teacher
+    @transaction.atomic
+    def create(self, validated_data):
+        user = self.create_user(validated_data, role="TEACHER", is_active=True)
+        teacher = TeacherProfile.objects.create(
+            user=user,
+            **validated_data
+        )
+        return teacher
 
 
 class TeacherProfileSerializer(serializers.ModelSerializer):

@@ -630,3 +630,165 @@ class DemoPrincipalAndPasswordLockTests(TestCase):
 
         principal.refresh_from_db()
         self.assertTrue(principal.check_password("PrincipalPassword#123"))
+
+
+class BaseUserRegistrationSerializerTests(TestCase):
+    def setUp(self):
+        from datetime import date
+        self.today = date.today().isoformat()
+        self.class_sec = ClassSection.objects.create(standard="10th Grade", section="Z")
+
+    def _staff_payload(self, **overrides):
+        data = {
+            "role": "TEACHER",
+            "username": "base_teacher_1",
+            "email": "BaseTeacher1@Drishya.edu",
+            "first_name": "Asha",
+            "last_name": "Verma",
+            "password1": "StrongPass#2026",
+            "password2": "StrongPass#2026",
+            "contact_number": "9876543210",
+            "blood_group": "O+",
+            "gender": "Female",
+            "dob": "1995-05-10",
+            "father_name": "Ramesh Verma",
+            "mother_name": "Sunita Verma",
+            "address": "12 Park Road",
+            "joining_date": self.today,
+            "employee_id": "EMP-BASE-01",
+            "year_of_experience": 3,
+            "qualification": "M.Sc",
+        }
+        data.update(overrides)
+        return data
+
+    def _student_payload(self, **overrides):
+        data = {
+            "username": "base_student_1",
+            "email": "BaseStudent1@Drishya.edu",
+            "first_name": "Rohan",
+            "last_name": "Mehta",
+            "password1": "StrongPass#2026",
+            "password2": "StrongPass#2026",
+            "contact_number": "9876500000",
+            "blood_group": "A+",
+            "gender": "Male",
+            "dob": "2010-08-15",
+            "father_name": "Vikram Mehta",
+            "mother_name": "Priya Mehta",
+            "address": "45 Lake View",
+            "admission_number": "ADM-BASE-01",
+            "class_section": self.class_sec.id,
+        }
+        data.update(overrides)
+        return data
+
+    def test_all_serializers_inherit_base_user_registration(self):
+        from Users.serializers import BaseUserRegistrationSerializer
+        from Management.serializers import StaffRegisterSerializer
+        from Student.serializers import StudentRegisterSerializer
+        from Teacher.serializers import TeacherRegisterSerializer
+        from Library.serializers import LibrarianRegisterSerializer
+
+        for cls in (
+            StaffRegisterSerializer,
+            StudentRegisterSerializer,
+            TeacherRegisterSerializer,
+            LibrarianRegisterSerializer,
+        ):
+            self.assertTrue(issubclass(cls, BaseUserRegistrationSerializer))
+
+    def test_mandatory_fields_enforced_for_all_roles(self):
+        from Management.serializers import StaffRegisterSerializer
+        from Student.serializers import StudentRegisterSerializer
+        from Teacher.serializers import TeacherRegisterSerializer
+        from Library.serializers import LibrarianRegisterSerializer
+
+        required_fields = ("username", "first_name", "last_name", "password1", "password2")
+        configs = [
+            (StaffRegisterSerializer, self._staff_payload(role="MANAGEMENT_STAFF", employee_id="EMP-M1")),
+            (StaffRegisterSerializer, self._staff_payload(role="TEACHER", employee_id="EMP-T1")),
+            (StaffRegisterSerializer, self._staff_payload(role="LIBRARIAN", employee_id="EMP-L1")),
+            (TeacherRegisterSerializer, self._staff_payload(employee_id="EMP-T2")),
+            (LibrarianRegisterSerializer, self._staff_payload(employee_id="EMP-L2")),
+            (StudentRegisterSerializer, self._student_payload()),
+        ]
+        for ser_cls, base_data in configs:
+            for field in required_fields:
+                payload = dict(base_data)
+                payload[field] = "   " if field.startswith("password") else ""
+                ser = ser_cls(data=payload)
+                self.assertFalse(ser.is_valid(), f"{ser_cls.__name__} allowed blank {field}")
+                self.assertIn(field, ser.errors)
+
+            # Password mismatch rejected under password2
+            mismatch = dict(base_data, password2="Different#2026")
+            ser = ser_cls(data=mismatch)
+            self.assertFalse(ser.is_valid())
+            self.assertIn("password2", ser.errors)
+
+    def test_valid_creation_and_duplicate_checks(self):
+        from Management.serializers import StaffRegisterSerializer
+        from Student.serializers import StudentRegisterSerializer
+        from Teacher.serializers import TeacherRegisterSerializer
+        from Library.serializers import LibrarianRegisterSerializer
+
+        # Student creation
+        s_ser = StudentRegisterSerializer(data=self._student_payload())
+        self.assertTrue(s_ser.is_valid(), s_ser.errors)
+        student = s_ser.save()
+        self.assertEqual(student.user.role, "STUDENT")
+        self.assertEqual(student.user.first_name, "Rohan")
+        self.assertEqual(student.user.last_name, "Mehta")
+        self.assertEqual(student.user.email, "basestudent1@drishya.edu")
+        self.assertTrue(student.user.check_password("StrongPass#2026"))
+
+        # Case-insensitive duplicate username/email blocked
+        dup_ser = StudentRegisterSerializer(
+            data=self._student_payload(
+                username="BASE_STUDENT_1",
+                email="BASESTUDENT1@DRISHYA.EDU",
+                admission_number="ADM-BASE-02",
+            )
+        )
+        self.assertFalse(dup_ser.is_valid())
+        self.assertIn("username", dup_ser.errors)
+        self.assertIn("email", dup_ser.errors)
+
+        # Management staff creation via StaffRegisterSerializer
+        m_ser = StaffRegisterSerializer(
+            data=self._staff_payload(
+                role="MANAGEMENT_STAFF",
+                username="base_mgmt_1",
+                email="basemgmt1@drishya.edu",
+                employee_id="EMP-BASE-M1",
+            )
+        )
+        self.assertTrue(m_ser.is_valid(), m_ser.errors)
+        mgmt = m_ser.save()
+        self.assertEqual(mgmt["user"].role, "MANAGEMENT")
+        self.assertEqual(mgmt["profile"].management_level, "STAFF")
+
+        # Teacher creation via TeacherRegisterSerializer
+        t_ser = TeacherRegisterSerializer(
+            data=self._staff_payload(
+                username="base_teacher_2",
+                email="baseteacher2@drishya.edu",
+                employee_id="EMP-BASE-T2",
+            )
+        )
+        self.assertTrue(t_ser.is_valid(), t_ser.errors)
+        teacher = t_ser.save()
+        self.assertEqual(teacher.user.role, "TEACHER")
+
+        # Librarian creation via LibrarianRegisterSerializer
+        l_ser = LibrarianRegisterSerializer(
+            data=self._staff_payload(
+                username="base_lib_1",
+                email="baselib1@drishya.edu",
+                employee_id="EMP-BASE-L1",
+            )
+        )
+        self.assertTrue(l_ser.is_valid(), l_ser.errors)
+        librarian = l_ser.save()
+        self.assertEqual(librarian.user.role, "LIBRARIAN")

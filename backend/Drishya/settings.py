@@ -178,11 +178,11 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": "20/hour",
         "user": "100/hour",
-        "student": "50/hour",
-        "teacher": "100/hour",
-        "librarian": "100/hour",
-        "management": "200/hour",
-        "principal": "200/hour",
+        "student": "200/hour",
+        "teacher": "500/hour",
+        "librarian": "500/hour",
+        "management": "1000/hour",
+        "principal": "2000/hour",
     },
 }
 

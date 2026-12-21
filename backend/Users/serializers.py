@@ -9,6 +9,116 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 
 User = get_user_model()
 
+
+class BaseUserRegistrationSerializer(serializers.Serializer):
+    """
+    Reusable base serializer enforcing mandatory account credentials
+    (username, email, first_name, last_name, password1, password2)
+    across Management, Teacher, Librarian, and Student registrations.
+    """
+
+    USER_FIELDS = (
+        "username",
+        "email",
+        "password1",
+        "password2",
+        "first_name",
+        "last_name",
+    )
+
+    username = serializers.CharField(
+        write_only=True,
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+    email = serializers.EmailField(
+        write_only=True,
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+    first_name = serializers.CharField(
+        write_only=True,
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+    last_name = serializers.CharField(
+        write_only=True,
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+    password1 = serializers.CharField(
+        write_only=True,
+        required=True,
+        allow_blank=False,
+        trim_whitespace=False,
+        min_length=8,
+    )
+    password2 = serializers.CharField(
+        write_only=True,
+        required=True,
+        allow_blank=False,
+        trim_whitespace=False,
+        min_length=8,
+    )
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("A user with this username already exists.")
+        return value
+
+    def validate_email(self, value):
+        normalized = value.strip().lower()
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError("A user with this email already exists.")
+        return normalized
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        pwd1 = attrs.get("password1")
+        pwd2 = attrs.get("password2")
+
+        if not pwd1 or not pwd1.strip():
+            raise serializers.ValidationError({"password1": "Password is required."})
+        if not pwd2 or not pwd2.strip():
+            raise serializers.ValidationError({"password2": "Confirm password is required."})
+        if pwd1 != pwd2:
+            raise serializers.ValidationError({"password2": "Passwords do not match."})
+
+        try:
+            validate_password(pwd1)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password1": list(exc.messages)})
+
+        return attrs
+
+    def extract_user_data(self, validated_data):
+        username = validated_data.pop("username")
+        email = validated_data.pop("email")
+        first_name = validated_data.pop("first_name")
+        last_name = validated_data.pop("last_name")
+        password1 = validated_data.pop("password1")
+        validated_data.pop("password2", None)
+        return {
+            "username": username,
+            "email": email,
+            "first_name": first_name,
+            "last_name": last_name,
+            "password": password1,
+        }
+
+    def create_user(self, validated_data, *, role, is_active=True):
+        user_data = self.extract_user_data(validated_data)
+        return User.objects.create_user(
+            role=role,
+            is_active=is_active,
+            **user_data,
+        )
+
+
 class CustomTokenObtainPairSerializer(
     TokenObtainPairSerializer
 ):
