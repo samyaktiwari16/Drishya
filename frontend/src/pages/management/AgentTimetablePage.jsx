@@ -19,6 +19,11 @@ import {
   ArrowRight,
   Clock,
   ShieldCheck,
+  Gauge,
+  Award,
+  Sun,
+  Moon,
+  MessageSquareText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmWithToast } from "../../services/confirmToast";
@@ -57,6 +62,14 @@ export default function AgentTimetablePage() {
     exclusiveLabs: false,
     classes: [],
     teachers: [],
+    preferences: {
+      morningSubjects: [],
+      afternoonSubjects: [],
+      avoidConsecutiveTeachers: false,
+      maxConsecutivePeriods: null,
+      avoidConsecutiveSameSubject: false,
+      minimizeTeacherGaps: false,
+    },
   });
 
   // Pipeline Output State
@@ -66,8 +79,11 @@ export default function AgentTimetablePage() {
   const [publishing, setPublishing] = useState(false);
 
   const [parserMeta, setParserMeta] = useState(null);
+  const [preferences, setPreferences] = useState(null);
   const [validation, setValidation] = useState(null);
+  const [heuristicStrategy, setHeuristicStrategy] = useState(null);
   const [solverResult, setSolverResult] = useState(null);
+  const [evaluation, setEvaluation] = useState(null);
   const [narrative, setNarrative] = useState(null);
 
   // Preview Controls
@@ -153,8 +169,14 @@ export default function AgentTimetablePage() {
     if (data.parser_mode) {
       setParserMeta({ mode: data.parser_mode, cached: Boolean(data.cached) });
     }
+    if (data.preferences) {
+      setPreferences(data.preferences);
+    }
     if (data.validation) {
       setValidation(data.validation);
+    }
+    if (data.heuristic_strategy !== undefined) {
+      setHeuristicStrategy(data.heuristic_strategy);
     }
     if (data.spec) {
       setSpec(data.spec);
@@ -172,6 +194,9 @@ export default function AgentTimetablePage() {
           assignments.some((a) => a.teacher === prev) ? prev : firstTeacher
         );
       }
+    }
+    if (data.evaluation !== undefined) {
+      setEvaluation(data.evaluation);
     }
     if (data.narrative) {
       setNarrative(data.narrative);
@@ -295,6 +320,27 @@ export default function AgentTimetablePage() {
     });
   };
 
+  const updatePreference = (key, value) => {
+    setSpec((prev) => ({
+      ...prev,
+      preferences: { ...(prev.preferences || {}), [key]: value },
+    }));
+  };
+
+  const togglePreferenceSubject = (bucket, subjName) => {
+    setSpec((prev) => {
+      const prefs = { ...(prev.preferences || {}) };
+      const other = bucket === "morningSubjects" ? "afternoonSubjects" : "morningSubjects";
+      const curList = Array.isArray(prefs[bucket]) ? prefs[bucket] : [];
+      const exists = curList.includes(subjName);
+      prefs[bucket] = exists ? curList.filter((s) => s !== subjName) : [...curList, subjName];
+      if (!exists && Array.isArray(prefs[other])) {
+        prefs[other] = prefs[other].filter((s) => s !== subjName);
+      }
+      return { ...prev, preferences: prefs };
+    });
+  };
+
   const solvedClasses = useMemo(() => {
     const assignments = solverResult?.assignments || [];
     return Array.from(new Set(assignments.map((a) => a.class_id)));
@@ -330,8 +376,8 @@ export default function AgentTimetablePage() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <DashboardHeader
-          title="AI Hybrid Timetable Generator"
-          subtitle="Parser Agent + DB Validator + Deterministic Constraint Solver (Zero Clashes) + Narrator"
+          title="AI Hyper-Heuristic Timetable Generator"
+          subtitle="Gemini Interpreter + AI Heuristic Selector + CP-SAT Engine + AI Timetable Evaluator"
           onOpenSidebar={() => setSidebarOpen(true)}
           actions={
             <div className="flex items-center gap-2">
@@ -356,36 +402,38 @@ export default function AgentTimetablePage() {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
-          {/* Architecture Pipeline Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* 6-Stage AI-Guided Hyper-Heuristic Pipeline Strip */}
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
             {[
-              { step: "1. Parser Agent", desc: "NLP -> JSON spec via DB RAG", icon: Bot, active: Boolean(parserMeta) },
-              { step: "2. Validator", desc: "Rejects unknown staff & overloads", icon: ShieldCheck, active: Boolean(validation?.valid) },
-              { step: "3. CP-SAT / CSP Solver", desc: "Deterministic clash-free matrix", icon: Cpu, active: Boolean(solverResult?.feasible) },
-              { step: "4. Narrator & Publish", desc: "Explains & saves to DB", icon: Sparkles, active: Boolean(narrative) },
+              { step: "1. NL Input", desc: "Natural-language rules", icon: MessageSquareText, active: Boolean(promptText.trim()) },
+              { step: "2. Gemini Parser", desc: "Constraints & prefs", icon: Bot, active: Boolean(parserMeta) },
+              { step: "3. Heuristic AI", desc: "Adaptive strategy", icon: Gauge, active: Boolean(heuristicStrategy) },
+              { step: "4. CP-SAT Engine", desc: "Clash-free schedule", icon: Cpu, active: Boolean(solverResult?.feasible) },
+              { step: "5. AI Evaluator", desc: "Quality scorecard", icon: Award, active: Boolean(evaluation?.overall_score) },
+              { step: "6. Final Grid", desc: "Review & publish", icon: ShieldCheck, active: Boolean(narrative && solverResult?.feasible) },
             ].map((item) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.step}
-                  className={`rounded-2xl border p-3.5 flex items-center gap-3 transition-colors ${
+                  className={`rounded-2xl border p-3 flex items-center gap-2.5 transition-colors ${
                     item.active
                       ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40"
                       : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
                   }`}
                 >
                   <div
-                    className={`size-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    className={`size-8 rounded-xl flex items-center justify-center shrink-0 ${
                       item.active
                         ? "bg-emerald-600 text-white"
                         : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                     }`}
                   >
-                    <Icon size={17} />
+                    <Icon size={15} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{item.step}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.desc}</p>
+                    <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate">{item.step}</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{item.desc}</p>
                   </div>
                 </div>
               );
@@ -440,9 +488,27 @@ export default function AgentTimetablePage() {
                         rows={5}
                         value={promptText}
                         onChange={(e) => setPromptText(e.target.value)}
-                        placeholder="e.g. 5 days, 7 periods per day for 10th Grade - A. Math 6, Physics 5, English 5. Mr. Rao unavailable Friday period 6 and 7, max 5 periods/day."
+                        placeholder='e.g. Keep Mathematics in the morning and avoid consecutive periods for teachers. 5 days, 6 periods per day.'
                         className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3.5 text-xs sm:text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                       />
+
+                      {/* Quick Natural-Language Preference Examples */}
+                      <div className="flex flex-wrap gap-1.5 text-[11px]">
+                        {[
+                          "Keep Mathematics in the morning and avoid consecutive periods for teachers.",
+                          "Put PE in the afternoon and minimize free gaps for teachers.",
+                          "Avoid consecutive same subjects and max 2 consecutive teacher periods.",
+                        ].map((sample) => (
+                          <button
+                            key={sample}
+                            type="button"
+                            onClick={() => setPromptText((p) => (p.includes(sample) ? p : `${p.trim()} ${sample}`.trim()))}
+                            className="rounded-lg bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/70 px-2 py-1 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer text-left"
+                          >
+                            + {sample}
+                          </button>
+                        ))}
+                      </div>
 
                       {/* DB Roster Chips for quick insertion (RAG grounding preview) */}
                       <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-2 text-[11px]">
@@ -510,6 +576,72 @@ export default function AgentTimetablePage() {
                         />
                         <span>Prevent shared Lab / Practical double-booking across classes</span>
                       </label>
+
+                      <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 space-y-2.5">
+                        <p className="font-bold text-emerald-800 dark:text-emerald-300">Soft Preferences (Hyper-Heuristic)</p>
+                        <div className="grid grid-cols-1 gap-1.5">
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(spec.preferences?.avoidConsecutiveTeachers)}
+                              onChange={(e) => updatePreference("avoidConsecutiveTeachers", e.target.checked)}
+                              className="accent-emerald-600 size-3.5"
+                            />
+                            <span>Avoid consecutive periods for teachers</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(spec.preferences?.avoidConsecutiveSameSubject)}
+                              onChange={(e) => updatePreference("avoidConsecutiveSameSubject", e.target.checked)}
+                              className="accent-emerald-600 size-3.5"
+                            />
+                            <span>Avoid back-to-back identical subject</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(spec.preferences?.minimizeTeacherGaps)}
+                              onChange={(e) => updatePreference("minimizeTeacherGaps", e.target.checked)}
+                              className="accent-emerald-600 size-3.5"
+                            />
+                            <span>Minimize teacher idle gaps</span>
+                          </label>
+                        </div>
+                        {roster.subjects.length > 0 && (
+                          <div className="pt-1 flex flex-wrap gap-1.5">
+                            {roster.subjects.slice(0, 6).map((s) => {
+                              const isMorning = (spec.preferences?.morningSubjects || []).includes(s.name);
+                              const isAfternoon = (spec.preferences?.afternoonSubjects || []).includes(s.name);
+                              return (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  onClick={() =>
+                                    isMorning
+                                      ? togglePreferenceSubject("afternoonSubjects", s.name)
+                                      : isAfternoon
+                                      ? togglePreferenceSubject("afternoonSubjects", s.name)
+                                      : togglePreferenceSubject("morningSubjects", s.name)
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                                    isMorning
+                                      ? "bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-950/60 dark:border-amber-700 dark:text-amber-300"
+                                      : isAfternoon
+                                      ? "bg-indigo-100 border-indigo-300 text-indigo-800 dark:bg-indigo-950/60 dark:border-indigo-700 dark:text-indigo-300"
+                                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                                  }`}
+                                  title="Click to cycle: Neutral -> Morning -> Afternoon"
+                                >
+                                  {isMorning && <Sun size={10} />}
+                                  {isAfternoon && <Moon size={10} />}
+                                  <span>{s.name}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
 
                       <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
                         {spec.classes.map((cls, cIdx) => {
@@ -632,13 +764,164 @@ export default function AgentTimetablePage() {
                         All class quotas, faculty qualifications, and DB records passed validation.
                       </p>
                     )}
+
+                    {/* Extracted Soft Preferences Chips */}
+                    {preferences && (
+                      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5 text-[11px]">
+                        {(preferences.morningSubjects || []).map((s) => (
+                          <span key={`m-${s}`} className="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-2.5 py-0.5 font-semibold text-amber-800 dark:text-amber-300">
+                            <Sun size={11} /> {s} (Morning)
+                          </span>
+                        ))}
+                        {(preferences.afternoonSubjects || []).map((s) => (
+                          <span key={`a-${s}`} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 px-2.5 py-0.5 font-semibold text-indigo-800 dark:text-indigo-300">
+                            <Moon size={11} /> {s} (Afternoon)
+                          </span>
+                        ))}
+                        {preferences.avoidConsecutiveTeachers && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                            No consecutive teacher periods
+                          </span>
+                        )}
+                        {preferences.maxConsecutivePeriods && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                            Max {preferences.maxConsecutivePeriods} consecutive
+                          </span>
+                        )}
+                        {preferences.avoidConsecutiveSameSubject && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 px-2.5 py-0.5 font-semibold text-sky-700 dark:text-sky-300">
+                            No double same subject
+                          </span>
+                        )}
+                        {preferences.minimizeTeacherGaps && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 dark:bg-violet-950/50 border border-violet-200 dark:border-violet-800 px-2.5 py-0.5 font-semibold text-violet-700 dark:text-violet-300">
+                            Minimize teacher gaps
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </Card>
+                )}
+
+                {/* Step 3: AI Heuristic Selector Card */}
+                {heuristicStrategy && (
+                  <Card>
+                    <div className="flex items-start justify-between gap-2 mb-2.5">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                        <Gauge size={15} className="text-emerald-600 dark:text-emerald-400" />
+                        <span>AI Heuristic Selector</span>
+                      </h3>
+                      <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                        {heuristicStrategy.label}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {heuristicStrategy.rationale}
+                    </p>
+                    <div className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
+                      <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-2 border border-slate-100 dark:border-slate-800">
+                        <p className="text-slate-400">Complexity</p>
+                        <p className="font-bold text-slate-900 dark:text-white">
+                          {heuristicStrategy.complexity_score}/100 ({heuristicStrategy.complexity_tier})
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-2 border border-slate-100 dark:border-slate-800">
+                        <p className="text-slate-400">Teacher Slack</p>
+                        <p className="font-bold text-slate-900 dark:text-white">
+                          {heuristicStrategy.metrics?.teacher_availability_ratio}x
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-2 border border-slate-100 dark:border-slate-800">
+                        <p className="text-slate-400">Demand Load</p>
+                        <p className="font-bold text-slate-900 dark:text-white">
+                          {Math.round((heuristicStrategy.metrics?.demand_utilization || 0) * 100)}%
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-[10px] text-slate-400">
+                      Engine: <span className="font-semibold text-slate-600 dark:text-slate-300">{heuristicStrategy.engine}</span> • Mode: {heuristicStrategy.selection_mode}
+                    </p>
                   </Card>
                 )}
               </div>
 
-              {/* Right Column: Solved Grid, Narrator Report & NL Edit Loop */}
+              {/* Right Column: Evaluator Scorecard, Narrator Report, NL Edit Loop & Solved Grid */}
               <div className="lg:col-span-7 space-y-5">
-                {/* Step 4: Narrator Summary */}
+                {/* Step 5: AI Timetable Evaluator Scorecard */}
+                {evaluation && solverResult?.feasible && (
+                  <Card>
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="flex size-12 flex-col items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/25">
+                          <span className="text-base font-black leading-none">{evaluation.grade}</span>
+                          <span className="text-[9px] font-semibold opacity-90">{evaluation.overall_score}/100</span>
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <Award size={15} className="text-emerald-600 dark:text-emerald-400" />
+                            <span>AI Timetable Evaluator Scorecard</span>
+                          </h3>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Mode: {evaluation.evaluator_mode} • Teacher idle gaps: {evaluation.metrics?.teacher_idle_gaps ?? 0} • Morning cutoff: P{evaluation.metrics?.morning_cutoff_period ?? 3}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                      {[
+                        { label: "Teacher Workload", value: evaluation.scores?.teacher_workload ?? 0 },
+                        { label: "Subject Distribution", value: evaluation.scores?.subject_distribution ?? 0 },
+                        { label: "Free Periods & Gaps", value: evaluation.scores?.free_periods ?? 0 },
+                        { label: "Preference Satisfaction", value: evaluation.scores?.preference_satisfaction ?? 0 },
+                      ].map((metric) => (
+                        <div key={metric.label} className="space-y-1">
+                          <div className="flex items-center justify-between font-semibold">
+                            <span className="text-slate-600 dark:text-slate-300">{metric.label}</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">{metric.value}/100</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                              style={{ width: `${Math.min(100, Math.max(0, metric.value))}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {evaluation.rule_checks?.length > 0 && (
+                      <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid sm:grid-cols-2 gap-2 text-[11px]">
+                        {evaluation.rule_checks.map((rc) => (
+                          <div
+                            key={rc.rule}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 ${
+                              rc.passed
+                                ? "border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300"
+                                : "border-amber-200 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300"
+                            }`}
+                          >
+                            <span className="truncate font-medium">{rc.rule}</span>
+                            <span className="font-bold shrink-0">{rc.percentage}%</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {evaluation.recommendations?.length > 0 && (
+                      <ul className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                        {evaluation.recommendations.map((rec, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            <Sparkles size={12} className="text-emerald-500 shrink-0 mt-0.5" />
+                            <span>{rec}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Card>
+                )}
+
+                {/* Step 6: Narrator Summary */}
                 {narrative && (
                   <Card className="border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20">
                     <div className="flex flex-wrap items-start justify-between gap-3">

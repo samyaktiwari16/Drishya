@@ -164,8 +164,8 @@ export default function PrincipalDashboard() {
       })
       .catch(() => {
         if (!cancelled) {
-          setLoadError("Unable to load Principal command center data.");
-          toast.error("Unable to load Principal command center data.");
+          setLoadError("Unable to load Principal dashboard.");
+          toast.error("Unable to load Principal dashbaord.");
         }
       })
       .finally(() => {
@@ -249,7 +249,7 @@ export default function PrincipalDashboard() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <DashboardHeader
-          title="Principal Command Center"
+          title="Principal  Dashbord"
           subtitle="Complete institutional oversight & universal user access control"
           onOpenSidebar={() => setSidebarOpen(true)}
           unreadNoticeCount={unreadNoticeCount}

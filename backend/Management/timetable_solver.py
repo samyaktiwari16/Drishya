@@ -134,8 +134,31 @@ def _diagnose_infeasibility(spec, teacher_maps, day_codes):
     return conflicts
 
 
-def _solve_with_ortools(spec, teacher_maps, day_codes, pinned, soft_tier=0, time_limit_s=12.0):
-    """Exact CP-SAT formulation via Google OR-Tools when installed."""
+def _default_weights():
+    return {
+        "spread": 10,
+        "late_activity": 4,
+        "morning_afternoon": 10,
+        "consecutive_teacher": 12,
+        "consecutive_subject": 8,
+        "teacher_gap": 4,
+    }
+
+
+def _morning_cutoff_for(periods: int) -> int:
+    return max(1, (periods + 1) // 2)
+
+
+def _solve_with_ortools(
+    spec,
+    teacher_maps,
+    day_codes,
+    pinned,
+    soft_tier=0,
+    time_limit_s=12.0,
+    heuristic_strategy=None,
+):
+    """Exact CP-SAT formulation via Google OR-Tools with hyper-heuristic preference weights."""
     from ortools.sat.python import cp_model  # type: ignore
 
     days = int(spec["days"])
@@ -143,6 +166,18 @@ def _solve_with_ortools(spec, teacher_maps, day_codes, pinned, soft_tier=0, time
     classes = spec["classes"]
     class_ids = [str(c["id"]) for c in classes]
     shared_labs = bool(spec.get("exclusiveLabs", False))
+    prefs = spec.get("preferences") or {}
+    morning_cutoff = _morning_cutoff_for(periods)
+
+    morning_subjs = {s.lower() for s in (prefs.get("morningSubjects") or [])}
+    afternoon_subjs = {s.lower() for s in (prefs.get("afternoonSubjects") or [])}
+    avoid_consec_teachers = bool(prefs.get("avoidConsecutiveTeachers"))
+    max_consec = prefs.get("maxConsecutivePeriods")
+    avoid_consec_subj = bool(prefs.get("avoidConsecutiveSameSubject"))
+    minimize_gaps = bool(prefs.get("minimizeTeacherGaps"))
+
+    weights = {**_default_weights(), **((heuristic_strategy or {}).get("weights") or {})}
+    solver_params = (heuristic_strategy or {}).get("solver_params") or {}
 
     model = cp_model.CpModel()
     x = {}
@@ -172,11 +207,12 @@ def _solve_with_ortools(spec, teacher_maps, day_codes, pinned, soft_tier=0, time
     for cid in class_ids:
         for d in range(days):
             for p in range(1, periods + 1):
-                vars_cdp = [v for (t_i, c_i, _s, d_i, p_i), v in x.items() if c_i == cid and d_i == d and p_i == p]
+                vars_cdp = [v for (_ti, c_i, _s, d_i, p_i), v in x.items() if c_i == cid and d_i == d and p_i == p]
                 if vars_cdp:
                     model.Add(sum(vars_cdp) <= 1)
 
     # Hard 2: At most 1 lesson per (t, d, p), and maxPerDay per (t, d)
+    teacher_busy_exprs = {}
     for t_idx, t in enumerate(teacher_maps):
         for d in range(days):
             day_vars = []
@@ -184,6 +220,7 @@ def _solve_with_ortools(spec, teacher_maps, day_codes, pinned, soft_tier=0, time
                 vars_tdp = [v for (ti, _c, _s, di, pi), v in x.items() if ti == t_idx and di == d and pi == p]
                 if vars_tdp:
                     model.Add(sum(vars_tdp) <= 1)
+                    teacher_busy_exprs[(t_idx, d, p)] = vars_tdp
                     day_vars.extend(vars_tdp)
             if day_vars:
                 model.Add(sum(day_vars) <= t["maxPerDay"])
@@ -229,10 +266,11 @@ def _solve_with_ortools(spec, teacher_maps, day_codes, pinned, soft_tier=0, time
         else:
             return None, [f"Pinned slot ({cid}, {day_codes[d]} P{p}) conflicts with teacher availability."]
 
-    # Soft constraints depending on soft_tier
+    # Soft constraints depending on soft_tier & hyper-heuristic weights
     penalties = []
     if soft_tier <= 1:
         max_same_subj_per_day = 1 if soft_tier == 0 else 2
+        w_spread = int(weights["spread"])
         for c in classes:
             cid = str(c["id"])
             for subj, quota in c["subjects"].items():
@@ -242,18 +280,98 @@ def _solve_with_ortools(spec, teacher_maps, day_codes, pinned, soft_tier=0, time
                     if len(vars_csd) > cap:
                         excess = model.NewIntVar(0, periods, f"sp_{cid}_{subj}_{d}")
                         model.Add(excess >= sum(vars_csd) - cap)
-                        penalties.append(excess * 10)
+                        penalties.append(excess * w_spread)
 
     if soft_tier == 0:
-        for (ti, ci, si, di, pi), v in x.items():
-            if _is_late_preferred_subject(si) and pi <= max(1, periods // 2):
-                penalties.append(v * 3)
+        w_pref = int(weights["morning_afternoon"])
+        w_late = int(weights["late_activity"])
+        w_consec = int(weights["consecutive_teacher"])
+        w_consec_subj = int(weights["consecutive_subject"])
+        w_gap = int(weights["teacher_gap"])
+
+        # Morning / Afternoon & PE/Lab late preferences
+        for (_ti, _ci, si, _di, pi), v in x.items():
+            s_low = si.lower()
+            if s_low in morning_subjs and pi > morning_cutoff:
+                penalties.append(v * (w_pref + (pi - morning_cutoff) * 2))
+            elif s_low in afternoon_subjs and pi <= morning_cutoff:
+                penalties.append(v * (w_pref + (morning_cutoff - pi + 1) * 2))
+            elif _is_late_preferred_subject(si) and pi <= max(1, periods // 2):
+                penalties.append(v * w_late)
+
+        # Avoid consecutive periods for teachers (sliding-window linearization)
+        if avoid_consec_teachers:
+            for t_idx in t_by_idx:
+                for d in range(days):
+                    for p in range(1, periods):
+                        v_cur = teacher_busy_exprs.get((t_idx, d, p))
+                        v_nxt = teacher_busy_exprs.get((t_idx, d, p + 1))
+                        if v_cur and v_nxt:
+                            pair_hit = model.NewBoolVar(f"ct_{t_idx}_{d}_{p}")
+                            model.Add(pair_hit >= sum(v_cur) + sum(v_nxt) - 1)
+                            penalties.append(pair_hit * w_consec)
+
+        # Max N consecutive periods per teacher
+        if max_consec:
+            mc_limit = max(1, int(max_consec))
+            win_len = mc_limit + 1
+            for t_idx in t_by_idx:
+                for d in range(days):
+                    for p_start in range(1, periods - win_len + 2):
+                        win_vars = []
+                        for p in range(p_start, p_start + win_len):
+                            win_vars.extend(teacher_busy_exprs.get((t_idx, d, p), []))
+                        if len(win_vars) > mc_limit:
+                            ov = model.NewIntVar(0, win_len, f"mc_{t_idx}_{d}_{p_start}")
+                            model.Add(ov >= sum(win_vars) - mc_limit)
+                            penalties.append(ov * (w_consec * 2))
+
+        # Avoid back-to-back identical subject for the same class
+        if avoid_consec_subj:
+            for c in classes:
+                cid = str(c["id"])
+                for subj in c["subjects"]:
+                    for d in range(days):
+                        for p in range(1, periods):
+                            vc = [v for (_ti, ci, si, di, pi), v in x.items() if ci == cid and si == subj and di == d and pi == p]
+                            vn = [v for (_ti, ci, si, di, pi), v in x.items() if ci == cid and si == subj and di == d and pi == p + 1]
+                            if vc and vn:
+                                cs_hit = model.NewBoolVar(f"cs_{cid}_{subj}_{d}_{p}")
+                                model.Add(cs_hit >= sum(vc) + sum(vn) - 1)
+                                penalties.append(cs_hit * w_consec_subj)
+
+        # Minimize teacher idle gaps (when requested OR when not avoiding consecutive periods)
+        if minimize_gaps or not avoid_consec_teachers:
+            for t_idx in t_by_idx:
+                for d in range(days):
+                    active_ps = [p for p in range(1, periods + 1) if (t_idx, d, p) in teacher_busy_exprs]
+                    if len(active_ps) < 2:
+                        continue
+                    for p in range(min(active_ps) + 1, max(active_ps)):
+                        before_vars = [v for pb in active_ps if pb < p for v in teacher_busy_exprs[(t_idx, d, pb)]]
+                        after_vars = [v for pa in active_ps if pa > p for v in teacher_busy_exprs[(t_idx, d, pa)]]
+                        if not before_vars or not after_vars:
+                            continue
+                        has_before = model.NewBoolVar(f"hb_{t_idx}_{d}_{p}")
+                        has_after = model.NewBoolVar(f"ha_{t_idx}_{d}_{p}")
+                        model.Add(sum(before_vars) >= 1).OnlyEnforceIf(has_before)
+                        model.Add(sum(before_vars) == 0).OnlyEnforceIf(has_before.Not())
+                        model.Add(sum(after_vars) >= 1).OnlyEnforceIf(has_after)
+                        model.Add(sum(after_vars) == 0).OnlyEnforceIf(has_after.Not())
+                        is_idle = model.NewBoolVar(f"gap_{t_idx}_{d}_{p}")
+                        cur_vars = teacher_busy_exprs.get((t_idx, d, p), [])
+                        if cur_vars:
+                            model.Add(is_idle >= has_before + has_after - sum(cur_vars) - 1)
+                        else:
+                            model.Add(is_idle >= has_before + has_after - 1)
+                        penalties.append(is_idle * w_gap)
 
     if penalties:
         model.Minimize(sum(penalties))
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit_s
+    solver.parameters.num_search_workers = int(solver_params.get("num_workers", 4))
     status_code = solver.Solve(model)
     if status_code not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None, ["CP-SAT infeasible at current constraint tier"]
@@ -274,17 +392,33 @@ def _solve_with_ortools(spec, teacher_maps, day_codes, pinned, soft_tier=0, time
     return assignments, []
 
 
-def _solve_exact_csp(spec, teacher_maps, day_codes, pinned, soft_tier=0, time_limit_s=10.0):
+def _solve_exact_csp(
+    spec,
+    teacher_maps,
+    day_codes,
+    pinned,
+    soft_tier=0,
+    time_limit_s=10.0,
+    heuristic_strategy=None,
+):
     """
-    Deterministic MRV + Forward-Checking Exact CSP Solver (pure Python fallback
-    when OR-Tools C++ extension is not installed). Enforces all hard constraints
-    and scores candidate slots by soft constraints.
+    Deterministic MRV + Forward-Checking Exact CSP Solver with hyper-heuristic
+    preference scoring (used when selected by the heuristic selector or as fallback
+    when OR-Tools C++ extension is unavailable).
     """
     start_ts = time.monotonic()
     days = int(spec["days"])
     periods = int(spec["periodsPerDay"])
     classes = spec["classes"]
     shared_labs = bool(spec.get("exclusiveLabs", False))
+    prefs = spec.get("preferences") or {}
+    morning_cutoff = _morning_cutoff_for(periods)
+
+    morning_subjs = {s.lower() for s in (prefs.get("morningSubjects") or [])}
+    afternoon_subjs = {s.lower() for s in (prefs.get("afternoonSubjects") or [])}
+    avoid_consec_teachers = bool(prefs.get("avoidConsecutiveTeachers"))
+    max_consec = prefs.get("maxConsecutivePeriods")
+    weights = {**_default_weights(), **((heuristic_strategy or {}).get("weights") or {})}
 
     class_busy = defaultdict(dict)    # cid -> {(d, p): assignment}
     teacher_busy = defaultdict(set)   # t_idx -> set((d, p))
@@ -392,24 +526,38 @@ def _solve_exact_csp(spec, teacher_maps, day_codes, pinned, soft_tier=0, time_li
                         continue
 
                     # Soft penalty score (lower is better)
-                    score = same_day_cnt * 25
+                    score = same_day_cnt * (weights["spread"] * 2)
                     score += teacher_day_count[(ti, d)] * 2
                     if soft_tier == 0:
-                        if late_pref:
-                            score += (periods - p) * 6  # prefer late periods for PE/Labs
+                        s_low = subj.lower()
+                        if s_low in morning_subjs and p > morning_cutoff:
+                            score += weights["morning_afternoon"] * 2
+                        elif s_low in afternoon_subjs and p <= morning_cutoff:
+                            score += weights["morning_afternoon"] * 2
+                        elif late_pref:
+                            score += (periods - p) * weights["late_activity"]
                         else:
-                            score += p  # spread academic subjects slightly earlier
-                        # Avoid 5+ consecutive teacher slots
-                        consec = 0
-                        for dp in (-1, 1, -2, 2):
-                            if (d, p + dp) in teacher_busy[ti]:
-                                consec += 1
-                        if consec >= 4:
-                            score += 18
-                        # Mildly reward tight blocks (reduce teacher idle gaps)
+                            score += p
+                        # Respect avoid consecutive periods / max consecutive for teachers
                         has_adj = (d, p - 1) in teacher_busy[ti] or (d, p + 1) in teacher_busy[ti]
-                        if teacher_day_count[(ti, d)] > 0 and not has_adj:
-                            score += 4
+                        if avoid_consec_teachers and has_adj:
+                            score += weights["consecutive_teacher"] * 3
+                        consec = 1
+                        step = p - 1
+                        while (d, step) in teacher_busy[ti]:
+                            consec += 1
+                            step -= 1
+                        step = p + 1
+                        while (d, step) in teacher_busy[ti]:
+                            consec += 1
+                            step += 1
+                        if max_consec and consec > int(max_consec):
+                            score += weights["consecutive_teacher"] * 4
+                        elif consec >= 5:
+                            score += 18
+                        # Mildly reward tight blocks only when not avoiding consecutive periods
+                        if not avoid_consec_teachers and teacher_day_count[(ti, d)] > 0 and not has_adj:
+                            score += weights["teacher_gap"]
                     # Deterministic round-robin day diversity
                     score += ((d * 7 + p) % days) * 0.1
                     cands.append((score, ti, d, p))
@@ -469,15 +617,17 @@ def _solve_exact_csp(spec, teacher_maps, day_codes, pinned, soft_tier=0, time_li
     return placed, []
 
 
-def solve_timetable(spec, pinned_assignments=None, time_limit_s=15.0):
+def solve_timetable(spec, pinned_assignments=None, time_limit_s=15.0, heuristic_strategy=None):
     """
-    Runs the deterministic timetable constraint solver with progressive soft-constraint
-    relaxation fallback and minimal conflicting-set reporting on infeasibility.
+    Runs the deterministic timetable constraint solver guided by the AI Hyper-Heuristic
+    strategy, with progressive soft-constraint relaxation fallback and minimal
+    conflicting-set reporting on infeasibility.
     """
     t0 = time.monotonic()
     days = min(max(int(spec.get("days", 5)), 1), 6)
     periods = min(max(int(spec.get("periodsPerDay", 7)), 1), 10)
     day_codes = DAY_CODES[:days]
+    morning_cutoff = _morning_cutoff_for(periods)
 
     teacher_maps = []
     for t in spec.get("teachers", []):
@@ -494,44 +644,58 @@ def solve_timetable(spec, pinned_assignments=None, time_limit_s=15.0):
 
     tier_descriptions = [
         ("strict", []),
-        ("relaxed_late_and_gaps", ["Relaxed PE/Lab late-period & gap preferences and allowed up to 2 periods of the same subject per day."]),
+        ("relaxed_preferences_and_gaps", ["Relaxed morning/afternoon, consecutive-period & gap preferences and allowed up to 2 periods of the same subject per day."]),
         ("relaxed_daily_spread", ["Relaxed daily subject spread limits so all weekly quotas fit within teacher availability."]),
     ]
 
-    solver_used = "ortools_cp_sat" if _HAS_ORTOOLS else "exact_csp_backtracking"
-    solver_fn = _solve_with_ortools if _HAS_ORTOOLS else _solve_exact_csp
+    solver_params = (heuristic_strategy or {}).get("solver_params") or {}
+    time_budget = time_limit_s * float(solver_params.get("time_limit_scale", 1.0))
 
-    for tier_idx, (_tier_name, relaxed_notes) in enumerate(tier_descriptions):
-        assignments, _errs = solver_fn(
-            spec,
-            teacher_maps,
-            day_codes,
-            pinned,
-            soft_tier=tier_idx,
-            time_limit_s=time_limit_s / 3.0,
-        )
-        if assignments is not None:
-            elapsed_ms = int((time.monotonic() - t0) * 1000)
-            return {
-                "feasible": True,
-                "solver": solver_used,
-                "solve_time_ms": elapsed_ms,
-                "relaxed_constraints": relaxed_notes,
-                "days": day_codes,
-                "periods_per_day": periods,
-                "assignments": assignments,
-                "conflicts": [],
-            }
+    preferred_engine = (heuristic_strategy or {}).get("engine")
+    if preferred_engine == "hybrid_lns_csp" or not _HAS_ORTOOLS:
+        engine_chain = [("hybrid_lns_csp", _solve_exact_csp)]
+        if _HAS_ORTOOLS:
+            engine_chain.append(("ortools_cp_sat", _solve_with_ortools))
+    else:
+        engine_chain = [("ortools_cp_sat", _solve_with_ortools), ("hybrid_lns_csp", _solve_exact_csp)]
+
+    for engine_name, solver_fn in engine_chain:
+        for tier_idx, (_tier_name, relaxed_notes) in enumerate(tier_descriptions):
+            assignments, _errs = solver_fn(
+                spec,
+                teacher_maps,
+                day_codes,
+                pinned,
+                soft_tier=tier_idx,
+                time_limit_s=time_budget / 3.0,
+                heuristic_strategy=heuristic_strategy,
+            )
+            if assignments is not None:
+                elapsed_ms = int((time.monotonic() - t0) * 1000)
+                return {
+                    "feasible": True,
+                    "solver": engine_name,
+                    "strategy_used": (heuristic_strategy or {}).get("strategy") or engine_name,
+                    "solve_time_ms": elapsed_ms,
+                    "relaxed_constraints": relaxed_notes,
+                    "days": day_codes,
+                    "periods_per_day": periods,
+                    "morning_cutoff": morning_cutoff,
+                    "assignments": assignments,
+                    "conflicts": [],
+                }
 
     conflicts = _diagnose_infeasibility(spec, teacher_maps, day_codes)
     elapsed_ms = int((time.monotonic() - t0) * 1000)
     return {
         "feasible": False,
-        "solver": solver_used,
+        "solver": engine_chain[0][0],
+        "strategy_used": (heuristic_strategy or {}).get("strategy") or engine_chain[0][0],
         "solve_time_ms": elapsed_ms,
         "relaxed_constraints": [],
         "days": day_codes,
         "periods_per_day": periods,
+        "morning_cutoff": morning_cutoff,
         "assignments": [],
         "conflicts": conflicts,
     }

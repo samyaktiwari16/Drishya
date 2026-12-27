@@ -44,7 +44,11 @@ from .timetable_agent import (
     narrate_timetable_solution,
     apply_natural_language_edit,
 )
-from .timetable_solver import solve_timetable
+from .timetable_solver import _HAS_ORTOOLS, solve_timetable
+from .timetable_hyperheuristic import (
+    evaluate_timetable_solution,
+    select_heuristic_strategy,
+)
 
 
 class StudentRegisterView(APIView):
@@ -91,8 +95,8 @@ class StudentRegisterView(APIView):
 class StaffRegisterView(APIView):
     """
     Unified registration endpoint for:
-    - Teacher (registered by Management Staff)
-    - Librarian (registered by Management Staff)
+    - Teacher (registered by Management Head or Management Staff)
+    - Librarian (registered by Management Head or Management Staff)
     - Management Staff (registered by Head Management)
     - Head Management (registered exclusively by Principal)
     """
@@ -1107,18 +1111,31 @@ class AITimetableParseView(APIView):
             )
 
         validation = validate_timetable_spec(parsed_spec, roster=roster)
+        heuristic_strategy = (
+            select_heuristic_strategy(validation["normalized_spec"], has_ortools=_HAS_ORTOOLS, allow_llm=False)
+            if validation["valid"]
+            else None
+        )
         return Response({
             "parser_mode": parser_mode,
             "cached": cached,
             "raw_spec": parsed_spec,
+            "preferences": validation["normalized_spec"].get("preferences", {}),
             "validation": validation,
+            "heuristic_strategy": heuristic_strategy,
         })
 
 
 class AITimetableGenerateView(APIView):
     """
     POST /management/timetable/ai/generate/
-    Full Hybrid Pipeline: [1] Parser -> [2] Validator -> [3] CP-SAT/CSP Solver -> [4] Narrator.
+    6-Stage AI-Guided Hyper-Heuristic Pipeline:
+      [1] Natural-language input
+      [2] Gemini Requirement Interpreter + DB Validator
+      [3] AI Heuristic Selector
+      [4] Scheduling Engine (CP-SAT / Hybrid MRV + Local Search)
+      [5] AI Timetable Evaluator
+      [6] Final Timetable + Narrator Summary
     """
     permission_classes = [IsAuthenticated, IsManagement]
 
@@ -1148,8 +1165,11 @@ class AITimetableGenerateView(APIView):
             return Response({
                 "parser_mode": parser_mode,
                 "cached": cached,
+                "preferences": validation["normalized_spec"].get("preferences", {}),
                 "validation": validation,
+                "heuristic_strategy": None,
                 "solver_result": None,
+                "evaluation": None,
                 "narrative": {
                     "summary": "Validation failed before invoking the solver. Please resolve the errors listed below.",
                     "highlights": validation["errors"],
@@ -1159,14 +1179,23 @@ class AITimetableGenerateView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         norm_spec = validation["normalized_spec"]
-        solver_result = solve_timetable(norm_spec)
-        narrative = narrate_timetable_solution(norm_spec, solver_result)
+        heuristic_strategy = select_heuristic_strategy(norm_spec, has_ortools=_HAS_ORTOOLS, allow_llm=True)
+        solver_result = solve_timetable(norm_spec, heuristic_strategy=heuristic_strategy)
+        evaluation = evaluate_timetable_solution(
+            norm_spec, solver_result, heuristic_strategy=heuristic_strategy, allow_llm=True
+        )
+        narrative = narrate_timetable_solution(
+            norm_spec, solver_result, heuristic_strategy=heuristic_strategy, evaluation=evaluation
+        )
 
         return Response({
             "parser_mode": parser_mode,
             "cached": cached,
+            "preferences": norm_spec.get("preferences", {}),
             "validation": validation,
+            "heuristic_strategy": heuristic_strategy,
             "solver_result": solver_result,
+            "evaluation": evaluation,
             "narrative": narrative,
             "spec": norm_spec,
         }, status=status.HTTP_200_OK if solver_result["feasible"] else status.HTTP_422_UNPROCESSABLE_ENTITY)
@@ -1175,7 +1204,7 @@ class AITimetableGenerateView(APIView):
 class AITimetableEditView(APIView):
     """
     POST /management/timetable/ai/edit/
-    Natural-language targeted tweak on the generated timetable + deterministic re-solve.
+    Natural-language targeted tweak on the generated timetable + hyper-heuristic re-solve & evaluation.
     """
     permission_classes = [IsAuthenticated, IsManagement]
 
@@ -1199,7 +1228,9 @@ class AITimetableEditView(APIView):
             return Response({
                 "validation": validation,
                 "edit_notes": edit_notes,
+                "heuristic_strategy": None,
                 "solver_result": None,
+                "evaluation": None,
                 "narrative": {
                     "summary": "Edit produced invalid constraints.",
                     "highlights": validation["errors"],
@@ -1207,21 +1238,33 @@ class AITimetableEditView(APIView):
                 },
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        solver_result = solve_timetable(validation["normalized_spec"], pinned_assignments=pinned)
+        norm_spec = validation["normalized_spec"]
+        heuristic_strategy = select_heuristic_strategy(norm_spec, has_ortools=_HAS_ORTOOLS, allow_llm=False)
+        solver_result = solve_timetable(norm_spec, pinned_assignments=pinned, heuristic_strategy=heuristic_strategy)
         if not solver_result["feasible"] and pinned:
             # Retry without pinning unaffected slots if full relocation needed
-            solver_result = solve_timetable(validation["normalized_spec"], pinned_assignments=[])
+            solver_result = solve_timetable(norm_spec, pinned_assignments=[], heuristic_strategy=heuristic_strategy)
 
+        evaluation = evaluate_timetable_solution(
+            norm_spec, solver_result, heuristic_strategy=heuristic_strategy, allow_llm=False
+        )
         narrative = narrate_timetable_solution(
-            validation["normalized_spec"], solver_result, edit_instruction=instruction
+            norm_spec,
+            solver_result,
+            edit_instruction=instruction,
+            heuristic_strategy=heuristic_strategy,
+            evaluation=evaluation,
         )
 
         return Response({
+            "preferences": norm_spec.get("preferences", {}),
             "validation": validation,
             "edit_notes": edit_notes,
+            "heuristic_strategy": heuristic_strategy,
             "solver_result": solver_result,
+            "evaluation": evaluation,
             "narrative": narrative,
-            "spec": validation["normalized_spec"],
+            "spec": norm_spec,
         }, status=status.HTTP_200_OK if solver_result["feasible"] else status.HTTP_422_UNPROCESSABLE_ENTITY)
 
 

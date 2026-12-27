@@ -273,7 +273,7 @@ export default function NoticePage() {
                 <span>Timetable</span>
               </Link>
 
-              {userRole === "MANAGEMENT" && (
+              {["MANAGEMENT", "PRINCIPAL"].includes(userRole) && (
                 <Link
                   to="/management/create-notice"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-500 transition-colors"

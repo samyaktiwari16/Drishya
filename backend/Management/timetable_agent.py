@@ -153,25 +153,27 @@ def _match_teacher(raw_name: str, roster_teachers: list[dict]):
 
 def _call_llm_parser_if_configured(prompt_text: str, roster: dict):
     """
-    Uses OpenAI structured tool calling when OPENAI_API_KEY is configured.
+    Uses Gemini structured tool calling when GEMINI_API_KEY is configured.
     Returns None cleanly if unconfigured or unreachable.
     """
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
 
     system_prompt = (
-        "You are an academic timetable specification parser. Convert the user's "
-        "natural language scheduling instructions into the strict JSON contract using "
-        "ONLY the provided database roster of classes, subjects, and teachers. "
-        "Never invent teachers or classes not present in the roster."
+        "You are a Gemini Requirement Interpreter for an academic timetable generator. "
+        "Convert the user's natural language scheduling instructions into the strict JSON "
+        "contract using ONLY the provided database roster of classes, subjects, and teachers. "
+        "Extract soft preferences such as morningSubjects, afternoonSubjects, "
+        "avoidConsecutiveTeachers, maxConsecutivePeriods, avoidConsecutiveSameSubject, "
+        "and minimizeTeacherGaps. Never invent teachers or classes not present in the roster."
     )
     user_payload = json.dumps({"prompt": prompt_text, "school_roster": roster})
     tool_schema = {
         "type": "function",
         "function": {
             "name": "build_timetable_spec",
-            "description": "Structured school timetable specification",
+            "description": "Structured school timetable specification with soft preferences",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -203,6 +205,17 @@ def _call_llm_parser_if_configured(prompt_text: str, roster: dict):
                             "required": ["name", "subjects"],
                         },
                     },
+                    "preferences": {
+                        "type": "object",
+                        "properties": {
+                            "morningSubjects": {"type": "array", "items": {"type": "string"}},
+                            "afternoonSubjects": {"type": "array", "items": {"type": "string"}},
+                            "avoidConsecutiveTeachers": {"type": "boolean"},
+                            "maxConsecutivePeriods": {"type": "integer", "minimum": 1, "maximum": 6},
+                            "avoidConsecutiveSameSubject": {"type": "boolean"},
+                            "minimizeTeacherGaps": {"type": "boolean"},
+                        },
+                    },
                     "unknownMentions": {"type": "array", "items": {"type": "string"}},
                 },
                 "required": ["days", "periodsPerDay", "classes", "teachers"],
@@ -211,7 +224,7 @@ def _call_llm_parser_if_configured(prompt_text: str, roster: dict):
     }
 
     body = {
-        "model": os.environ.get("OPENAI_TIMETABLE_MODEL", "gpt-4o-mini"),
+        "model": os.environ.get("GEMINI_TIMETABLE_MODEL", "gemini-2.0-flash").strip() or "gemini-2.0-flash",
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_payload},
@@ -223,7 +236,7 @@ def _call_llm_parser_if_configured(prompt_text: str, roster: dict):
 
     try:
         req = urllib.request.Request(
-            "https://api.openai.com/v1/chat/completions",
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
             data=json.dumps(body).encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {api_key}",
@@ -235,8 +248,75 @@ def _call_llm_parser_if_configured(prompt_text: str, roster: dict):
             data = json.loads(resp.read().decode("utf-8"))
         args = data["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]
         return json.loads(args)
-    except (urllib.error.URLError, KeyError, IndexError, ValueError):
+    except (urllib.error.URLError, KeyError, IndexError, ValueError, TimeoutError):
         return None
+
+
+def _extract_preferences_from_text(prompt_text: str, roster: dict) -> dict:
+    """Deterministic interpreter for scheduling preferences & soft constraints."""
+    text = (prompt_text or "").strip()
+    low = text.lower()
+    clauses = [seg.strip() for seg in re.split(r"[;\n.,]+|\band\b", text, flags=re.I) if seg.strip()]
+
+    morning_subjects = []
+    afternoon_subjects = []
+
+    for clause in clauses:
+        clow = clause.lower()
+        wants_morning = any(k in clow for k in ("morning", "first half", "early", "start of day", "before lunch"))
+        wants_afternoon = any(k in clow for k in ("afternoon", "second half", "late", "end of day", "after lunch"))
+        if not wants_morning and not wants_afternoon:
+            continue
+        for subj in roster.get("subjects", []):
+            sname = subj["name"]
+            terms = [sname, subj["code"]]
+            sl = sname.lower()
+            if "math" in sl:
+                terms.extend(["math", "maths"])
+            if "phys" in sl:
+                terms.append("physics")
+            if "chem" in sl:
+                terms.append("chem")
+            if "eng" in sl:
+                terms.append("english")
+            if "physical" in sl or sl == "pe":
+                terms.extend(["pe", "sports"])
+            if any(re.search(rf"\b{re.escape(term)}\b", clause, flags=re.I) for term in terms if term):
+                if wants_morning and sname not in morning_subjects:
+                    morning_subjects.append(sname)
+                elif wants_afternoon and sname not in afternoon_subjects:
+                    afternoon_subjects.append(sname)
+
+    avoid_consec_teachers = bool(
+        re.search(
+            r"(?:avoid|no|prevent|without)\s+(?:back[- ]to[- ]back|consecutive)\s+(?:periods?|classes?|slots?)\s+(?:for\s+)?teachers?",
+            low,
+        )
+        or re.search(r"teachers?\s+(?:should\s+)?(?:avoid|not\s+have)\s+(?:back[- ]to[- ]back|consecutive)", low)
+    )
+
+    max_consec = None
+    mc_m = re.search(r"(?:max(?:imum)?|at\s+most|no\s+more\s+than)\s*(\d+)\s*consecutive", low)
+    if mc_m:
+        max_consec = min(max(int(mc_m.group(1)), 1), 6)
+
+    avoid_consec_same_subject = bool(
+        re.search(r"(?:avoid|no|prevent)\s+(?:back[- ]to[- ]back|consecutive)\s+(?:same\s+)?subjects?", low)
+        or "no double periods" in low
+    )
+
+    minimize_gaps = bool(
+        re.search(r"(?:avoid|minimize|reduce|no)\s+(?:free\s+|idle\s+)?gaps?", low)
+    )
+
+    return {
+        "morningSubjects": morning_subjects,
+        "afternoonSubjects": afternoon_subjects,
+        "avoidConsecutiveTeachers": avoid_consec_teachers,
+        "maxConsecutivePeriods": max_consec,
+        "avoidConsecutiveSameSubject": avoid_consec_same_subject,
+        "minimizeTeacherGaps": minimize_gaps,
+    }
 
 
 def _rule_based_parse(prompt_text: str, roster: dict) -> dict:
@@ -383,28 +463,53 @@ def _rule_based_parse(prompt_text: str, roster: dict) -> dict:
         if not _match_teacher(cand_name, roster["teachers"]):
             unknown_mentions.append(cand_name)
 
+    preferences = _extract_preferences_from_text(text, roster)
+
     return {
         "days": days,
         "periodsPerDay": periods_per_day,
         "exclusiveLabs": exclusive_labs,
         "classes": classes_spec,
         "teachers": teacher_specs,
+        "preferences": preferences,
         "unknownMentions": unknown_mentions,
     }
 
 
 def parse_timetable_prompt(prompt_text: str):
-    """Step [1] Parser Agent with deterministic cache over prompt + roster."""
+    """Step [2] LLM Requirement Interpreter (Gemini + deterministic RAG fallback) with cache."""
     roster = build_school_roster()
     roster_sig = f"{len(roster['classes'])}-{len(roster['subjects'])}-{len(roster['teachers'])}-{roster['allocations_count']}"
 
     def _run():
         llm_spec = _call_llm_parser_if_configured(prompt_text, roster)
         if llm_spec:
-            return {"spec": llm_spec, "parser_mode": "llm_rag"}
+            # Ensure preferences always exist even if LLM omitted empty optional fields
+            fallback_prefs = _extract_preferences_from_text(prompt_text, roster)
+            llm_prefs = llm_spec.get("preferences") or {}
+            merged_prefs = {
+                "morningSubjects": llm_prefs.get("morningSubjects") or fallback_prefs["morningSubjects"],
+                "afternoonSubjects": llm_prefs.get("afternoonSubjects") or fallback_prefs["afternoonSubjects"],
+                "avoidConsecutiveTeachers": bool(
+                    llm_prefs.get("avoidConsecutiveTeachers", fallback_prefs["avoidConsecutiveTeachers"])
+                ),
+                "maxConsecutivePeriods": (
+                    llm_prefs.get("maxConsecutivePeriods")
+                    if llm_prefs.get("maxConsecutivePeriods") is not None
+                    else fallback_prefs["maxConsecutivePeriods"]
+                ),
+                "avoidConsecutiveSameSubject": bool(
+                    llm_prefs.get("avoidConsecutiveSameSubject", fallback_prefs["avoidConsecutiveSameSubject"])
+                ),
+                "minimizeTeacherGaps": bool(
+                    llm_prefs.get("minimizeTeacherGaps", fallback_prefs["minimizeTeacherGaps"])
+                ),
+            }
+            llm_spec["preferences"] = merged_prefs
+            return {"spec": llm_spec, "parser_mode": "gemini_interpreter"}
         return {"spec": _rule_based_parse(prompt_text, roster), "parser_mode": "deterministic_rag"}
 
-    result, cached_hit = cache_get_or_set("tt_agent_parse", [prompt_text.strip(), roster_sig], _run, timeout=300)
+    result, cached_hit = cache_get_or_set("tt_agent_parse_v2", [prompt_text.strip(), roster_sig], _run, timeout=300)
     return {**result, "cached": cached_hit, "roster": roster}
 
 
@@ -533,12 +638,40 @@ def validate_timetable_spec(spec: dict, roster: dict = None):
                             f"Tight supply for {cid} {subj}: needs {quota} periods, eligible teachers have {max_supply} available slots."
                         )
 
+    raw_prefs = spec.get("preferences") or {}
+    norm_morning = []
+    for s_raw in raw_prefs.get("morningSubjects") or []:
+        ms = _match_subject_name(str(s_raw), roster["subjects"])
+        if ms and ms not in norm_morning:
+            norm_morning.append(ms)
+    norm_afternoon = []
+    for s_raw in raw_prefs.get("afternoonSubjects") or []:
+        ms = _match_subject_name(str(s_raw), roster["subjects"])
+        if ms and ms not in norm_afternoon and ms not in norm_morning:
+            norm_afternoon.append(ms)
+
+    max_consec_raw = raw_prefs.get("maxConsecutivePeriods")
+    try:
+        max_consec = min(max(int(max_consec_raw), 1), periods) if max_consec_raw else None
+    except (TypeError, ValueError):
+        max_consec = None
+
+    normalized_preferences = {
+        "morningSubjects": norm_morning,
+        "afternoonSubjects": norm_afternoon,
+        "avoidConsecutiveTeachers": bool(raw_prefs.get("avoidConsecutiveTeachers", False)),
+        "maxConsecutivePeriods": max_consec,
+        "avoidConsecutiveSameSubject": bool(raw_prefs.get("avoidConsecutiveSameSubject", False)),
+        "minimizeTeacherGaps": bool(raw_prefs.get("minimizeTeacherGaps", False)),
+    }
+
     normalized_spec = {
         "days": days,
         "periodsPerDay": periods,
         "exclusiveLabs": bool(spec.get("exclusiveLabs", False)),
         "classes": normalized_classes,
         "teachers": normalized_teachers,
+        "preferences": normalized_preferences,
     }
 
     return {
@@ -550,10 +683,16 @@ def validate_timetable_spec(spec: dict, roster: dict = None):
     }
 
 
-def narrate_timetable_solution(spec: dict, solver_result: dict, edit_instruction: str = "") -> dict:
+def narrate_timetable_solution(
+    spec: dict,
+    solver_result: dict,
+    edit_instruction: str = "",
+    heuristic_strategy: dict = None,
+    evaluation: dict = None,
+) -> dict:
     """
-    Step [4] Narrator Agent: Generates a human-readable summary, teacher load metrics,
-    relaxed constraints, and conflict highlights from the solver output.
+    Step [6] Narrator Agent: Generates a human-readable summary, hyper-heuristic
+    rationale, evaluation grade, teacher load metrics, and relaxed constraints.
     """
     days = spec.get("days", 5)
     periods = spec.get("periodsPerDay", 7)
@@ -598,6 +737,14 @@ def narrate_timetable_solution(spec: dict, solver_result: dict, edit_instruction
     summary_parts = [
         f"Timetable generated with 0 teacher or class clashes across {classes_count} class section(s) ({len(assignments)} weekly lessons scheduled via {solver_result.get('solver')} in {solver_result.get('solve_time_ms')} ms)."
     ]
+    if heuristic_strategy:
+        summary_parts.append(
+            f"Strategy: {heuristic_strategy.get('label')} (complexity {heuristic_strategy.get('complexity_score')}/100)."
+        )
+    if evaluation and evaluation.get("overall_score"):
+        summary_parts.append(
+            f"Quality score: {evaluation['overall_score']}/100 ({evaluation['grade']})."
+        )
     if edit_instruction:
         summary_parts.append(f"Applied targeted edit: \"{edit_instruction}\".")
     if solver_result.get("relaxed_constraints"):
@@ -657,6 +804,41 @@ def apply_natural_language_edit(spec: dict, current_assignments: list, instructi
 
     pinned = []
     notes = []
+
+    # Also allow natural-language preference tweaks (e.g. "keep Math in the morning", "avoid consecutive periods for teachers")
+    nl_prefs = _extract_preferences_from_text(text, roster)
+    cur_prefs = updated_spec.setdefault("preferences", {
+        "morningSubjects": [],
+        "afternoonSubjects": [],
+        "avoidConsecutiveTeachers": False,
+        "maxConsecutivePeriods": None,
+        "avoidConsecutiveSameSubject": False,
+        "minimizeTeacherGaps": False,
+    })
+    for s in nl_prefs["morningSubjects"]:
+        if s not in cur_prefs.setdefault("morningSubjects", []):
+            cur_prefs["morningSubjects"].append(s)
+            if s in cur_prefs.get("afternoonSubjects", []):
+                cur_prefs["afternoonSubjects"].remove(s)
+            notes.append(f"Added morning preference for {s}.")
+    for s in nl_prefs["afternoonSubjects"]:
+        if s not in cur_prefs.setdefault("afternoonSubjects", []):
+            cur_prefs["afternoonSubjects"].append(s)
+            if s in cur_prefs.get("morningSubjects", []):
+                cur_prefs["morningSubjects"].remove(s)
+            notes.append(f"Added afternoon preference for {s}.")
+    if nl_prefs["avoidConsecutiveTeachers"] and not cur_prefs.get("avoidConsecutiveTeachers"):
+        cur_prefs["avoidConsecutiveTeachers"] = True
+        notes.append("Enabled rule: avoid consecutive periods for teachers.")
+    if nl_prefs["maxConsecutivePeriods"]:
+        cur_prefs["maxConsecutivePeriods"] = nl_prefs["maxConsecutivePeriods"]
+        notes.append(f"Set max consecutive teacher periods to {nl_prefs['maxConsecutivePeriods']}.")
+    if nl_prefs["avoidConsecutiveSameSubject"] and not cur_prefs.get("avoidConsecutiveSameSubject"):
+        cur_prefs["avoidConsecutiveSameSubject"] = True
+        notes.append("Enabled rule: avoid consecutive same subject.")
+    if nl_prefs["minimizeTeacherGaps"] and not cur_prefs.get("minimizeTeacherGaps"):
+        cur_prefs["minimizeTeacherGaps"] = True
+        notes.append("Enabled rule: minimize teacher idle gaps.")
 
     is_move_away = any(k in low for k in ("move", "remove", "block", "elsewhere", "avoid", "free"))
     if is_move_away and target_day_full and target_period:

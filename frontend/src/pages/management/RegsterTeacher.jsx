@@ -68,7 +68,7 @@ export default function TeacherRegistration() {
 
   // Determine allowed registration choices based on user role hierarchy:
   // - Principal creates Head Management ONLY
-  // - Head Management creates Management Staff ONLY
+  // - Head Management creates Management Staff, Teacher & Librarian
   // - Management Staff creates Teacher & Librarian
   const roleOptions = useMemo(() => {
     if (isPrincipal) {
@@ -88,7 +88,19 @@ export default function TeacherRegistration() {
           value: "MANAGEMENT_STAFF",
           label: "Management Staff",
           sublabel: "Office administration & institutional support personnel",
-          badge: "Head Management Action Only",
+          badge: "Head Management",
+        },
+        {
+          value: "TEACHER",
+          label: "Teacher / Faculty",
+          sublabel: "Academic educator & classroom instruction",
+          badge: "Faculty",
+        },
+        {
+          value: "LIBRARIAN",
+          label: "Librarian",
+          sublabel: "Library resources, catalog & borrower records",
+          badge: "Library Head",
         },
       ];
     }
@@ -177,7 +189,7 @@ export default function TeacherRegistration() {
       case "LIBRARIAN":
         return {
           title: "Register Institutional Librarian",
-          subtitle: "Management Staff Action: Appoint librarian to oversee library catalogue & lending",
+          subtitle: "Management Authority: Appoint librarian to oversee library catalogue & lending",
           btnLabel: "Register Librarian",
           icon: Library,
           accent: "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300",
@@ -185,7 +197,7 @@ export default function TeacherRegistration() {
       default:
         return {
           title: "Register Teacher / Faculty",
-          subtitle: "Management Staff Action: Onboard classroom educator and assign teaching credentials",
+          subtitle: "Management Authority: Onboard classroom educator and assign teaching credentials",
           btnLabel: "Register Faculty Member",
           icon: Users,
           accent: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300",
@@ -328,7 +340,7 @@ export default function TeacherRegistration() {
                     {isPrincipal
                       ? "Principal Authority: Appoint Head Management for institution leadership."
                       : isHeadManagement
-                      ? "Head Management Authority: Appoint Management Staff to manage school operations."
+                      ? "Head Management Authority: Register Management Staff, teachers, and librarians."
                       : "Management Staff Action: Register classroom teachers and librarians."}
                   </p>
                 </div>

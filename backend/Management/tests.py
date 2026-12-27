@@ -167,3 +167,69 @@ class HybridAITimetableAgentTests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
         self.assertFalse(res.data["solver_result"]["feasible"])
         self.assertTrue(len(res.data["solver_result"]["conflicts"]) >= 1)
+
+    def test_hyperheuristic_preferences_selector_and_evaluator(self):
+        self.client.force_authenticate(user=self.mgmt_user)
+
+        prompt = (
+            "5 days, 6 periods per day for 10th Grade - A. "
+            "Mathematics 4, Physics 4. "
+            "Keep Mathematics in the morning and avoid consecutive periods for teachers."
+        )
+        res = self.client.post("/management/timetable/ai/generate/", {"prompt": prompt}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        # Stage 2: Interpreter extracted structured preferences
+        prefs = res.data["preferences"]
+        self.assertIn("Mathematics", prefs["morningSubjects"])
+        self.assertTrue(prefs["avoidConsecutiveTeachers"])
+
+        # Stage 3: AI Heuristic Selector returned strategy & complexity metrics
+        strategy = res.data["heuristic_strategy"]
+        self.assertIn(
+            strategy["strategy"],
+            ("cp_sat_preference_max", "cp_sat_balanced", "cp_sat_tight_feasibility", "hybrid_lns_csp"),
+        )
+        self.assertIn("complexity_score", strategy)
+        self.assertIn("teacher_availability_ratio", strategy["metrics"])
+
+        # Stage 4: Scheduling engine honored morning math & non-consecutive teachers
+        solver = res.data["solver_result"]
+        self.assertTrue(solver["feasible"])
+        morning_cutoff = solver["morning_cutoff"]
+        math_slots = [a for a in solver["assignments"] if a["subject"] == "Mathematics"]
+        self.assertEqual(len(math_slots), 4)
+        self.assertTrue(all(a["period"] <= morning_cutoff for a in math_slots), math_slots)
+
+        # Stage 5: Evaluator scored all 4 dimensions & rule checks
+        evaluation = res.data["evaluation"]
+        self.assertGreaterEqual(evaluation["overall_score"], 80)
+        for key in ("teacher_workload", "subject_distribution", "free_periods", "preference_satisfaction"):
+            self.assertIn(key, evaluation["scores"])
+        self.assertTrue(any("Morning preference" in rc["rule"] for rc in evaluation["rule_checks"]))
+        self.assertTrue(any("consecutive periods" in rc["rule"].lower() for rc in evaluation["rule_checks"]))
+
+    def test_heuristic_selector_adapts_to_tight_vs_slack_specs(self):
+        from Management.timetable_hyperheuristic import select_heuristic_strategy
+
+        slack_spec = {
+            "days": 5,
+            "periodsPerDay": 6,
+            "classes": [{"id": "10-A", "subjects": {"Mathematics": 4}}],
+            "teachers": [{"name": "T1", "subjects": ["Mathematics"], "classes": ["10-A"], "maxPerDay": 6, "unavailable": []}],
+            "preferences": {"morningSubjects": ["Mathematics"], "avoidConsecutiveTeachers": True},
+        }
+        tight_spec = {
+            "days": 5,
+            "periodsPerDay": 4,
+            "classes": [{"id": "10-A", "subjects": {"Mathematics": 19}}],
+            "teachers": [{"name": "T1", "subjects": ["Mathematics"], "classes": ["10-A"], "maxPerDay": 4, "unavailable": []}],
+            "preferences": {},
+        }
+        s_slack = select_heuristic_strategy(slack_spec, has_ortools=True, allow_llm=False)
+        s_tight = select_heuristic_strategy(tight_spec, has_ortools=True, allow_llm=False)
+        s_no_ort = select_heuristic_strategy(slack_spec, has_ortools=False, allow_llm=False)
+
+        self.assertEqual(s_slack["strategy"], "cp_sat_preference_max")
+        self.assertEqual(s_tight["strategy"], "cp_sat_tight_feasibility")
+        self.assertEqual(s_no_ort["strategy"], "hybrid_lns_csp")

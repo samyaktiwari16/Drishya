@@ -59,7 +59,8 @@ const NAVIGATION_CONFIG = {
     { label: "AI Timetable Agent", to: "/management/ai-timetable", icon: Sparkles },
     { label: "Library Books & Stock", to: "/management/library", icon: BookMarked },
     { label: "Notices", to: "/management/notices", icon: Megaphone },
-    { label: "Register Management Staff", to: "/management/register-teacher", icon: Users },
+    { label: "Register Student", to: "/management/register-student", icon: GraduationCap },
+    { label: "Register Faculty / Staff", to: "/management/register-teacher", icon: Users },
     { label: "My Profile", to: "/profile", icon: User },
   ],
   MANAGEMENT_STAFF: [

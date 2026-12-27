@@ -71,8 +71,8 @@ class IsPrincipalOrHeadManagement(BasePermission):
 
 class CanPublishNotice(BasePermission):
     """
-    Principal, Head Management, and Management Staff
-    can publish notices.
+    Principal, Head Management, Management Staff, and Management superusers
+    can publish, update, and delete notices.
     """
 
     def has_permission(self, request, view):
@@ -81,23 +81,29 @@ class CanPublishNotice(BasePermission):
         if not user or not user.is_authenticated:
             return False
 
+        role = (getattr(user, "role", "") or "").strip().upper()
+
         # Principal can publish notices
-        if user.role == "PRINCIPAL":
+        if role == "PRINCIPAL":
             return True
 
-        # Both Head Management and Management Staff can publish
-        if user.role == "MANAGEMENT":
+        # Head Management, Management Staff, and Management superusers can publish
+        if role == "MANAGEMENT":
+            if getattr(user, "is_superuser", False):
+                return True
             management_profile = getattr(
                 user, "management_profile", None
             )
 
             return (
                 management_profile is not None
-                and management_profile.management_level in [
+                and (getattr(management_profile, "management_level", "") or "").strip().upper() in (
                     "HEAD",
                     "STAFF",
-                ]
+                )
             )
+
+        return False
 
 
 class CanRegisterStudent(BasePermission):
@@ -120,12 +126,14 @@ class CanRegisterStudent(BasePermission):
             return True
 
         if user.role == "MANAGEMENT":
+            if user.is_superuser:
+                return True
             management_profile = getattr(
                 user, "management_profile", None
             )
             return (
                 management_profile is not None
-                and management_profile.management_level in [
+                and (management_profile.management_level or "").strip().upper() in [
                     "HEAD",
                     "STAFF",
                 ]

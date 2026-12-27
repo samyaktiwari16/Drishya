@@ -3,10 +3,15 @@ import importlib.util
 import os
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+from dotenv import load_dotenv
 from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load environment variables from .env
+load_dotenv(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
@@ -89,34 +94,69 @@ WSGI_APPLICATION = 'Drishya.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-# Database (PostgreSQL when configured & psycopg driver available; SQLite fallback for offline/unit tests)
+# Database (PostgreSQL via DB_ENGINE=postgresql or DATABASE_URL when psycopg driver available; SQLite fallback for offline/unit tests)
 _DB_ENGINE = os.environ.get("DB_ENGINE", "").strip().lower()
+_DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+_RAW_PG_HOST = os.environ.get("POSTGRES_HOST", "").strip()
 
-_HAS_PSYCOPG = (
-    importlib.util.find_spec("psycopg") is not None
-    or importlib.util.find_spec("psycopg2") is not None
-)
+_HAS_PSYCOPG3 = importlib.util.find_spec("psycopg") is not None
+_HAS_PSYCOPG2 = importlib.util.find_spec("psycopg2") is not None
+_HAS_PSYCOPG = _HAS_PSYCOPG3 or _HAS_PSYCOPG2
 
-if _DB_ENGINE == "postgresql" and _HAS_PSYCOPG:
-    _pg_host = os.environ.get("POSTGRES_HOST", "localhost").strip()
-    _pg_options = (
-        {"sslmode": os.environ.get("POSTGRES_SSLMODE", "require")}
-        if _pg_host not in ("localhost", "127.0.0.1", "postgres")
-        else {}
+_URL_IS_PG = _DATABASE_URL.startswith(("postgres://", "postgresql://"))
+_USE_POSTGRES = _HAS_PSYCOPG and (_DB_ENGINE == "postgresql" or _URL_IS_PG)
+
+if _USE_POSTGRES:
+    if _URL_IS_PG:
+        _parsed = urlparse(_DATABASE_URL)
+        _pg_host = (_parsed.hostname or "localhost").strip()
+        _pg_port = str(_parsed.port or os.environ.get("POSTGRES_PORT", "5432"))
+        _pg_name = (unquote(_parsed.path.lstrip("/")) or os.environ.get("POSTGRES_DB", "postgres"))
+        _pg_user = (unquote(_parsed.username) if _parsed.username else os.environ.get("POSTGRES_USER", "postgres"))
+        _pg_password = (unquote(_parsed.password) if _parsed.password else os.environ.get("POSTGRES_PASSWORD", ""))
+        _qs = parse_qs(_parsed.query)
+        _url_sslmode = _qs.get("sslmode", [None])[0]
+    else:
+        _pg_host = _RAW_PG_HOST or "localhost"
+        _pg_port = os.environ.get("POSTGRES_PORT", "5432").strip()
+        _pg_name = os.environ.get("POSTGRES_DB", "postgres").strip() or "postgres"
+        _pg_user = os.environ.get("POSTGRES_USER", "postgres").strip() or "postgres"
+        _pg_password = os.environ.get("POSTGRES_PASSWORD", "")
+        _url_sslmode = None
+
+    _is_remote_pg = _pg_host not in ("localhost", "127.0.0.1", "postgres")
+    _is_tx_pooler = (
+        _pg_port == "6543"
+        or os.environ.get("POSTGRES_DISABLE_SERVER_SIDE_CURSORS", "").strip().lower() == "true"
     )
+
+    _pg_options = {}
+    if _is_remote_pg:
+        _pg_options["sslmode"] = _url_sslmode or os.environ.get("POSTGRES_SSLMODE", "require")
+    if _is_tx_pooler and _HAS_PSYCOPG3:
+        _pg_options["prepare_threshold"] = None
+
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.environ.get("POSTGRES_DB", "postgres"),
-            "USER": os.environ.get("POSTGRES_USER", "postgres"),
-            "PASSWORD": os.environ["POSTGRES_PASSWORD"],
+            "NAME": _pg_name,
+            "USER": _pg_user,
+            "PASSWORD": _pg_password,
             "HOST": _pg_host,
-            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-            "CONN_MAX_AGE": 60,
+            "PORT": _pg_port,
+            "CONN_MAX_AGE": 0 if _is_tx_pooler else 60,
+            "DISABLE_SERVER_SIDE_CURSORS": _is_tx_pooler,
             "OPTIONS": _pg_options,
         }
     }
 else:
+    if _RAW_PG_HOST and _RAW_PG_HOST not in ("localhost", "127.0.0.1", "postgres") and "test" not in sys.argv:
+        print(
+            "WARNING: POSTGRES_HOST is set, but Django is falling back to SQLite. "
+            f"DB_ENGINE={_DB_ENGINE!r}, psycopg_installed={_HAS_PSYCOPG}. "
+            "Set DB_ENGINE=postgresql (or DATABASE_URL) and install psycopg/psycopg2-binary.",
+            file=sys.stderr,
+        )
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
@@ -275,6 +315,10 @@ if DEBUG:
     for _local_origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
         if _local_origin not in _env_cors:
             _env_cors.append(_local_origin)
+
+# api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+
+api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = _env_cors

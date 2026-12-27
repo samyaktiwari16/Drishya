@@ -16,6 +16,11 @@ import ThemeToggle from "../../components/ThemeToggle";
 
 export default function CreateNotice() {
   const navigate = useNavigate();
+  const currentUserRole = (
+    localStorage.getItem("role") ||
+    sessionStorage.getItem("role") ||
+    "MANAGEMENT"
+  ).toUpperCase();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [form, setForm] = useState({
     title: "",
@@ -55,8 +60,7 @@ export default function CreateNotice() {
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
       {/* Universal Sidebar */}
       <Sidebar
-        role="MANAGEMENT"
-        // managementLevel={profile?.management_level}
+        role={currentUserRole}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />

@@ -76,21 +76,27 @@ class StaffRegisterSerializer(BaseUserRegistrationSerializer):
 
         # Hierarchy authorization check:
         # - Principal creates Head Management ONLY
-        # - Head Management creates Management Staff ONLY
+        # - Head Management (or superuser with MANAGEMENT role) creates Management Staff, Teacher, and Librarian
         # - Management Staff creates Teacher and Librarian
         if request and request.user and request.user.is_authenticated:
-            req_role = request.user.role
-            req_level = getattr(getattr(request.user, "management_profile", None), "management_level", None)
+            req_role = (getattr(request.user, "role", "") or "").strip().upper()
+            req_profile = getattr(request.user, "management_profile", None)
+            req_level = (getattr(req_profile, "management_level", None) or "").strip().upper()
+            is_head_or_super = req_role == "MANAGEMENT" and (
+                req_level == "HEAD" or getattr(request.user, "is_superuser", False)
+            )
 
             # Principal creates Head Management ONLY
             if req_role == "PRINCIPAL":
                 if role != "MANAGEMENT_HEAD":
                     raise serializers.ValidationError({"role": "Principal can only register Head Management."})
 
-            # Head Management creates Management Staff ONLY
-            elif req_role == "MANAGEMENT" and req_level == "HEAD":
-                if role != "MANAGEMENT_STAFF":
-                    raise serializers.ValidationError({"role": "Head Management can only register Management Staff."})
+            # Head Management (or superuser) creates Management Staff, Teacher, and Librarian
+            elif is_head_or_super:
+                if role not in ["MANAGEMENT_STAFF", "TEACHER", "LIBRARIAN"]:
+                    raise serializers.ValidationError({
+                        "role": "Head Management can only register Management Staff, Teachers, and Librarians."
+                    })
 
             # Management Staff creates Teacher and Librarian
             elif req_role == "MANAGEMENT" and req_level == "STAFF":
@@ -100,10 +106,14 @@ class StaffRegisterSerializer(BaseUserRegistrationSerializer):
             else:
                 if role == "MANAGEMENT_HEAD" and req_role != "PRINCIPAL":
                     raise serializers.ValidationError({"role": "Only the Principal can register Head Management."})
-                elif role == "MANAGEMENT_STAFF" and not (req_role == "MANAGEMENT" and req_level == "HEAD"):
+                elif role == "MANAGEMENT_STAFF" and not is_head_or_super:
                     raise serializers.ValidationError({"role": "Only Head Management can register Management Staff."})
-                elif role in ["TEACHER", "LIBRARIAN"] and not (req_role == "MANAGEMENT" and req_level == "STAFF"):
-                    raise serializers.ValidationError({"role": "Only Management Staff can register Teachers and Librarians."})
+                elif role in ["TEACHER", "LIBRARIAN"] and not (
+                    is_head_or_super or (req_role == "MANAGEMENT" and req_level == "STAFF")
+                ):
+                    raise serializers.ValidationError({
+                        "role": "Only Management Head or Management Staff can register Teachers and Librarians."
+                    })
 
         return attrs
 

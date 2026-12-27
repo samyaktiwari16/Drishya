@@ -1004,16 +1004,24 @@ export default function ManagementDashboard() {
                 )}
 
                 <Link
-                  to={isPrincipal || isHeadManagement ? "/management/register-teacher" : "/management/register-student"}
+                  to={
+                    isPrincipal
+                      ? "/management/register-teacher"
+                      : dirTab === "students"
+                      ? "/management/register-student"
+                      : "/management/register-teacher"
+                  }
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-500 transition-colors"
                 >
                   <Plus size={14} />
                   <span>
                     {isPrincipal
                       ? "Appoint Head Management"
+                      : dirTab === "students"
+                      ? "Admit Student"
                       : isHeadManagement
-                      ? "Appoint Management Staff"
-                      : "Admit Student"}
+                      ? "Register Staff / Faculty"
+                      : "Register Faculty / Librarian"}
                   </span>
                 </Link>
               </div>

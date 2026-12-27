@@ -792,3 +792,172 @@ class BaseUserRegistrationSerializerTests(TestCase):
         self.assertTrue(l_ser.is_valid(), l_ser.errors)
         librarian = l_ser.save()
         self.assertEqual(librarian.user.role, "LIBRARIAN")
+
+    def test_management_head_can_register_staff_teacher_librarian_and_student(self):
+        from Management.models import ManagementProfile
+
+        head_user = User.objects.create_user(
+            username="head_registrar",
+            email="head_registrar@drishya.edu",
+            first_name="Head",
+            last_name="Admin",
+            password="StrongPass#2026",
+            role="MANAGEMENT",
+            is_active=True,
+        )
+        ManagementProfile.objects.create(
+            user=head_user,
+            employee_id="EMP-HEAD-REG",
+            joining_date=self.today,
+            qualification="MBA",
+            management_level="HEAD",
+        )
+
+        client = APIClient()
+        client.force_authenticate(user=head_user)
+
+        for idx, role in enumerate(("MANAGEMENT_STAFF", "TEACHER", "LIBRARIAN"), start=1):
+            res = client.post(
+                "/management/register-staff/",
+                self._staff_payload(
+                    role=role,
+                    username=f"head_created_{idx}",
+                    email=f"head_created_{idx}@drishya.edu",
+                    employee_id=f"EMP-HC-{idx}",
+                ),
+            )
+            self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+
+        # Head Management still cannot appoint another Head Management
+        res_head = client.post(
+            "/management/register-staff/",
+            self._staff_payload(
+                role="MANAGEMENT_HEAD",
+                username="head_blocked",
+                email="head_blocked@drishya.edu",
+                employee_id="EMP-HC-BLK",
+            ),
+        )
+        self.assertEqual(res_head.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("role", res_head.data)
+
+        # Head Management can register students
+        res_student = client.post(
+            "/management/register-student/",
+            self._student_payload(
+                username="head_student_1",
+                email="head_student_1@drishya.edu",
+                admission_number="ADM-HC-1",
+            ),
+        )
+        self.assertEqual(res_student.status_code, status.HTTP_201_CREATED, res_student.data)
+
+    def test_management_superuser_without_profile_can_register_staff_and_student(self):
+        superuser = User.objects.create_superuser(
+            username="mgmt_super",
+            email="mgmt_super@drishya.edu",
+            password="StrongPass#2026",
+            role="MANAGEMENT",
+        )
+        client = APIClient()
+        client.force_authenticate(user=superuser)
+
+        for idx, role in enumerate(("MANAGEMENT_STAFF", "TEACHER", "LIBRARIAN"), start=1):
+            res = client.post(
+                "/management/register-staff/",
+                self._staff_payload(
+                    role=role,
+                    username=f"super_created_{idx}",
+                    email=f"super_created_{idx}@drishya.edu",
+                    employee_id=f"EMP-SC-{idx}",
+                ),
+            )
+            self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+
+        # Still cannot register Head Management (Principal-only)
+        res_head = client.post(
+            "/management/register-staff/",
+            self._staff_payload(
+                role="MANAGEMENT_HEAD",
+                username="super_blocked_head",
+                email="super_blocked_head@drishya.edu",
+                employee_id="EMP-SC-BLK",
+            ),
+        )
+        self.assertEqual(res_head.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("role", res_head.data)
+
+        res_student = client.post(
+            "/management/register-student/",
+            self._student_payload(
+                username="super_student_1",
+                email="super_student_1@drishya.edu",
+                admission_number="ADM-SC-1",
+            ),
+        )
+        self.assertEqual(res_student.status_code, status.HTTP_201_CREATED, res_student.data)
+
+        # Non-superuser MANAGEMENT without a ManagementProfile stays blocked
+        no_prof = User.objects.create_user(
+            username="mgmt_noprof",
+            email="mgmt_noprof@drishya.edu",
+            password="StrongPass#2026",
+            role="MANAGEMENT",
+        )
+        client.force_authenticate(user=no_prof)
+        res_denied = client.post(
+            "/management/register-staff/",
+            self._staff_payload(
+                role="TEACHER",
+                username="noprof_blocked",
+                email="noprof_blocked@drishya.edu",
+                employee_id="EMP-NP-1",
+            ),
+        )
+        self.assertEqual(res_denied.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("role", res_denied.data)
+
+    def test_notice_posting_permissions_head_staff_superuser_and_principal(self):
+        from Management.models import ManagementProfile
+
+        head_user = User.objects.create_user(
+            username="notice_head", email="notice_head@drishya.edu", password="StrongPass#2026", role="MANAGEMENT"
+        )
+        ManagementProfile.objects.create(
+            user=head_user, employee_id="EMP-NH-1", joining_date=self.today, qualification="MBA", management_level="HEAD"
+        )
+        staff_user = User.objects.create_user(
+            username="notice_staff", email="notice_staff@drishya.edu", password="StrongPass#2026", role="MANAGEMENT"
+        )
+        ManagementProfile.objects.create(
+            user=staff_user, employee_id="EMP-NS-1", joining_date=self.today, qualification="BBA", management_level="STAFF"
+        )
+        super_user = User.objects.create_superuser(
+            username="notice_super", email="notice_super@drishya.edu", password="StrongPass#2026", role="MANAGEMENT"
+        )
+        principal_user = User.objects.create_user(
+            username="notice_prin", email="notice_prin@drishya.edu", password="StrongPass#2026", role="PRINCIPAL"
+        )
+        teacher_user = User.objects.create_user(
+            username="notice_teacher", email="notice_teacher@drishya.edu", password="StrongPass#2026", role="TEACHER"
+        )
+        no_prof_user = User.objects.create_user(
+            username="notice_noprof", email="notice_noprof@drishya.edu", password="StrongPass#2026", role="MANAGEMENT"
+        )
+
+        client = APIClient()
+        for actor in (head_user, staff_user, super_user, principal_user):
+            client.force_authenticate(user=actor)
+            res = client.post(
+                "/management/notices/",
+                {"title": f"Notice by {actor.username}", "description": "Details", "is_active": True},
+            )
+            self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+
+        for denied in (teacher_user, no_prof_user):
+            client.force_authenticate(user=denied)
+            res = client.post(
+                "/management/notices/",
+                {"title": "Blocked Notice", "description": "Details", "is_active": True},
+            )
+            self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
