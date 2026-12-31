@@ -119,6 +119,7 @@ if _USE_POSTGRES:
         _pg_host = (_parsed.hostname or "localhost").strip()
         _pg_port = str(_parsed.port or os.environ.get("POSTGRES_PORT", "5432"))
         _pg_name = (unquote(_parsed.path.lstrip("/")) or os.environ.get("POSTGRES_DB", "postgres"))
+        _pg_dbengine = (unquote(_parsed.path.lstrip("/")) or os.environ.get("DB_ENGINE", "postgresql"))
         _pg_user = (unquote(_parsed.username) if _parsed.username else os.environ.get("POSTGRES_USER", "postgres"))
         _pg_password = (unquote(_parsed.password) if _parsed.password else os.environ.get("POSTGRES_PASSWORD", ""))
         _qs = parse_qs(_parsed.query)
@@ -127,6 +128,7 @@ if _USE_POSTGRES:
         _pg_host = _RAW_PG_HOST or "localhost"
         _pg_port = os.environ.get("POSTGRES_PORT", "5432").strip()
         _pg_name = os.environ.get("POSTGRES_DB", "postgres").strip() or "postgres"
+        _pg_dbengine = os.environ.get("DB_ENGINE", "postgres").strip() or "postgresql"
         _pg_user = os.environ.get("POSTGRES_USER", "postgres").strip() or "postgres"
         _pg_password = os.environ.get("POSTGRES_PASSWORD", "")
         _url_sslmode = None
@@ -145,7 +147,7 @@ if _USE_POSTGRES:
 
     DATABASES = {
         "default": {
-            "ENGINE": "django.db.backends.postgresql",
+            "ENGINE": _pg_dbengine,
             "NAME": _pg_name,
             "USER": _pg_user,
             "PASSWORD": _pg_password,
