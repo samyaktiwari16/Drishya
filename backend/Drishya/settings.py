@@ -128,7 +128,7 @@ if _USE_POSTGRES:
         _pg_host = _RAW_PG_HOST or "localhost"
         _pg_port = os.environ.get("POSTGRES_PORT", "5432").strip()
         _pg_name = os.environ.get("POSTGRES_DB", "postgres").strip() or "postgres"
-        _pg_dbengine = os.environ.get("DB_ENGINE", "postgres").strip() or "postgresql"
+        _pg_dbengine = os.environ.get("DB_ENGINE", "").strip() or "postgresql"
         _pg_user = os.environ.get("POSTGRES_USER", "postgres").strip() or "postgres"
         _pg_password = os.environ.get("POSTGRES_PASSWORD", "")
         _url_sslmode = None
@@ -147,7 +147,7 @@ if _USE_POSTGRES:
 
     DATABASES = {
         "default": {
-            "ENGINE": _pg_dbengine,
+            "ENGINE": "django.db.backends.postgresql",
             "NAME": _pg_name,
             "USER": _pg_user,
             "PASSWORD": _pg_password,
