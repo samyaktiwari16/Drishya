@@ -94,17 +94,24 @@ WSGI_APPLICATION = 'Drishya.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-# Database (PostgreSQL via DB_ENGINE=postgresql or DATABASE_URL when psycopg driver available; SQLite fallback for offline/unit tests)
+# Database (PostgreSQL via DB_ENGINE=postgresql, DATABASE_URL, or POSTGRES_HOST+POSTGRES_PASSWORD; set DB_ENGINE=sqlite to force SQLite)
 _DB_ENGINE = os.environ.get("DB_ENGINE", "").strip().lower()
 _DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 _RAW_PG_HOST = os.environ.get("POSTGRES_HOST", "").strip()
+_RAW_PG_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
 
 _HAS_PSYCOPG3 = importlib.util.find_spec("psycopg") is not None
 _HAS_PSYCOPG2 = importlib.util.find_spec("psycopg2") is not None
 _HAS_PSYCOPG = _HAS_PSYCOPG3 or _HAS_PSYCOPG2
 
 _URL_IS_PG = _DATABASE_URL.startswith(("postgres://", "postgresql://"))
-_USE_POSTGRES = _HAS_PSYCOPG and (_DB_ENGINE == "postgresql" or _URL_IS_PG)
+_EXPLICIT_SQLITE = _DB_ENGINE in ("sqlite", "sqlite3")
+_HAS_PG_CREDS = bool(_RAW_PG_HOST and _RAW_PG_PASSWORD)
+_USE_POSTGRES = (
+    _HAS_PSYCOPG
+    and not _EXPLICIT_SQLITE
+    and (_DB_ENGINE in ("postgresql", "postgres") or _URL_IS_PG or _HAS_PG_CREDS)
+)
 
 if _USE_POSTGRES:
     if _URL_IS_PG:
@@ -150,7 +157,12 @@ if _USE_POSTGRES:
         }
     }
 else:
-    if _RAW_PG_HOST and _RAW_PG_HOST not in ("localhost", "127.0.0.1", "postgres") and "test" not in sys.argv:
+    if (
+        not _EXPLICIT_SQLITE
+        and _RAW_PG_HOST
+        and _RAW_PG_HOST not in ("localhost", "127.0.0.1", "postgres")
+        and "test" not in sys.argv
+    ):
         print(
             "WARNING: POSTGRES_HOST is set, but Django is falling back to SQLite. "
             f"DB_ENGINE={_DB_ENGINE!r}, psycopg_installed={_HAS_PSYCOPG}. "

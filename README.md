@@ -64,7 +64,7 @@
 
 - **Role-Based API Rate Limiting**: Custom `RoleBasedUserRateThrottle` (`Drishya/throttles.py`) reads `DEFAULT_THROTTLE_RATES` (`Drishya/settings.py`) per hour by role: **`20/hr` Anon**, **`100/hr` Default User**, **`200/hr` Student**, **`500/hr` Teacher & Librarian**, **`1000/hr` Management**, and **`2000/hr` Principal**.
 
-- **Supabase / PostgreSQL, CORS & CSRF**: `settings.py` supports both discrete `POSTGRES_*` vars and `DATABASE_URL` URIs (`postgres://` / `postgresql://`), automatically handles Supabase Transaction Pooler (`port=6543` → `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `prepare_threshold=None`), warns on stderr if falling back to SQLite while a remote `POSTGRES_HOST` is set, builds `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` from env plus `FRONTEND_URL` (and local Vite origins when `DEBUG=True`), and applies `sslmode` (`POSTGRES_SSLMODE`, default `require`) for remote PostgreSQL hosts.
+- **Supabase / PostgreSQL, CORS & CSRF**: `settings.py` **auto-enables PostgreSQL** when `psycopg` is installed and any of `DB_ENGINE=postgresql` (or `postgres`), `DATABASE_URL` (`postgres://` / `postgresql://`), or `POSTGRES_HOST` + `POSTGRES_PASSWORD` is set (`DB_ENGINE=sqlite` forces SQLite). Automatically handles Supabase Transaction Pooler (`port=6543` → `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `prepare_threshold=None`), builds `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` from env plus `FRONTEND_URL` (and local Vite origins when `DEBUG=True`), and applies `sslmode` (`POSTGRES_SSLMODE`, default `require`) for remote PostgreSQL hosts.
 
 - **Asynchronous Celery + Redis Emails**: Dispatches HTML + plain-text emails (`Users/tasks.py`) on password reset requests, new assignments created by teachers, student assignment submissions, published/started tests, and newly started live classes—with automatic local fallback (`CELERY_TASK_ALWAYS_EAGER` + `LocMemCache`) when Redis is absent.
 
@@ -99,9 +99,11 @@ Wrapped cleanly around OR-Tools **CP-SAT** (6-stage pipeline with deterministic 
 
 ### 5. Interactive UI & 3D Experience
 
-- **Three.js & GSAP 3D Scenes**: Custom WebGL Login backdrop (`ThreeLoginCanvas.jsx`) and pointer-reactive 3D school campus Logout scene (`ThreeSchoolLogoutCanvas.jsx`).
+- **Theme-Aware Ambient Glow & Glassmorphism UI**: Login and Registration pages support both **Light** (`slate-50` + soft radial emerald glow + frosted white glass) and **Dark** (`slate-950` + top radial emerald glow + `bg-slate-900/70` `backdrop-blur-md`) themes with **Vercel/Linear-style masked border-sweep shimmer** inputs (`::after` + `mask-composite: exclude`), layered emerald focus glow rings, and uniform vector icon strokes (`stroke-width`, `stroke-linecap`, `stroke-linejoin`).
 
-- **Smooth Motion Choreography**: **Lenis** smooth scrolling paired with **GSAP** `ScrollTrigger` effects (`useLenisGsap.js`), zoomable **Notice Hub**, animated dropdown selectors, dark/light theming (`ThemeContext.jsx`), and a sticky responsive **sidebar green-dot scroll progress indicator** (`Sidebar.jsx`).
+- **Three.js & GSAP 3D Scenes**: Custom WebGL Login backdrop (`ThreeLoginCanvas.jsx`, with graceful `try/catch` fallback when WebGL is unavailable) and pointer-reactive 3D school campus Logout scene (`ThreeSchoolLogoutCanvas.jsx`).
+
+- **Smooth Motion Choreography & Error Boundary**: **Lenis** smooth scrolling paired with **GSAP** `ScrollTrigger` effects (`useLenisGsap.js`), zoomable **Notice Hub**, animated dropdown selectors, dark/light theming (`ThemeContext.jsx`), a sticky responsive **sidebar green-dot scroll progress indicator** (`Sidebar.jsx`), and a top-level React `ErrorBoundary.jsx` for resilient recovery.
 
 ---
 
@@ -115,7 +117,7 @@ Wrapped cleanly around OR-Tools **CP-SAT** (6-stage pipeline with deterministic 
 | ![Django](https://img.shields.io/badge/Django-6.1.3-092E20?style=flat-square&logo=django&logoColor=white) | **Django `6.1.3`** | ORM, migrations, admin, auth & middleware |
 | ![DRF](https://img.shields.io/badge/Django_REST_Framework-3.18.3-A30000?style=flat-square&logo=django&logoColor=white) | **DRF `3.18.3`** | REST APIs, permissions & `RoleBasedUserRateThrottle` |
 | ![JWT](https://img.shields.io/badge/SimpleJWT_%26_PyJWT-5.5.1_%2F_2.15.1-000000?style=flat-square&logo=jsonwebtokens&logoColor=white) | **SimpleJWT `5.5.1` / PyJWT `2.15.1`** | JWT token issuance and refresh |
-| ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-psycopg2--binary-4169E1?style=flat-square&logo=postgresql&logoColor=white) | **PostgreSQL `16` / `psycopg2-binary`** | Primary relational database (Docker & `.env`), SQLite fallback for offline tests |
+| ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-psycopg_v3-4169E1?style=flat-square&logo=postgresql&logoColor=white) | **PostgreSQL `16` / `psycopg 3.3.10` (`psycopg-binary`)** | Primary relational database (Supabase / Docker / `.env`), SQLite fallback via `DB_ENGINE=sqlite` |
 | ![Redis](https://img.shields.io/badge/Redis_%26_django--redis-8.2.1_%2F_7.0.0-DC382D?style=flat-square&logo=redis&logoColor=white) | **`redis` `8.2.1` / `django-redis` `7.0.0`** | Versioned API response cache & Celery broker/result store |
 | ![Celery](https://img.shields.io/badge/Celery-5.7.0-37814A?style=flat-square&logo=celery&logoColor=white) | **Celery `5.7.0`** | Asynchronous background email dispatch (`Users/tasks.py`) |
 | ![OR-Tools](https://img.shields.io/badge/Google_OR--Tools-9.15.6755-4285F4?style=flat-square&logo=google&logoColor=white) | **OR-Tools CP-SAT `9.15.6755`** | Deterministic constraint-satisfaction timetable solver |
@@ -195,14 +197,16 @@ Drishya/ (sms2/)
 ├── LICENSE                              # MIT License (Copyright © 2026 Samyak Tiwari)
 ├── README.md
 ├── docker-compose.yml                   # Stack: PostgreSQL 16, Redis 7, Django/Gunicorn, Celery Worker, Nginx Frontend
+├── vercel.json                          # Root Vercel SPA rewrite & /assets/* cache config (if Root Dir = /)
 ├── backend/
 │   ├── .dockerignore
 │   ├── .env.example                     # PostgreSQL, Redis, Celery, SMTP, Demo Principal & AI keys
+│   ├── .python-version                  # Pins Python 3.13.12 for Render (Django 6.1 / NumPy 2.5 require >=3.12)
 │   ├── Dockerfile                       # Python 3.13 + libpq-dev + Gunicorn image
 │   ├── entrypoint.sh                    # Runs migrate, init_demo_accounts & collectstatic before boot
 │   ├── manage.py
 │   ├── list_urls.py                     # Utility script to print all registered API routes
-│   ├── requirements.txt             # Includes python-dotenv, psycopg2-binary, ortools, celery, redis, etc.
+│   ├── requirements.txt                 # Includes gunicorn, python-dotenv, psycopg[binary], ortools, celery, redis, etc.
 │   ├── Drishya/                         # Core Django project configuration
 │   │   ├── settings.py                  # PostgreSQL/SQLite DB, SSL, CORS/CSRF, JWT, Throttling, Redis, Celery, SMTP, CDN
 │   │   ├── throttles.py                 # RoleBasedUserRateThrottle (reads DEFAULT_THROTTLE_RATES by role)
@@ -233,11 +237,13 @@ Drishya/ (sms2/)
 │   └── Meetings/                        # Live VideoRoom (CLS/MTG room codes) & RoomParticipant WebRTC relay
 └── frontend/
     ├── .dockerignore
+    ├── .env.example                     # VITE_API_BASE_URL template for Vercel / local dev
     ├── Dockerfile                       # Multi-stage Node 22 build + Nginx 1.27 SPA container
     ├── nginx.conf                       # React Router SPA fallback & static asset caching
+    ├── vercel.json                      # Vercel SPA rewrite & /assets/* cache config (if Root Dir = frontend)
     ├── index.html
     ├── package.json
-    ├── vite.config.js                   # Tailwind CSS v4 plugin & manual vendor chunk splitting
+    ├── vite.config.js                   # Tailwind CSS v4 plugin, base: "/", & manual vendor chunk splitting
     ├── eslint.config.js
     └── src/
         ├── App.jsx                      # Lazy-loaded routes, <RequireAuth> & <SessionTimeoutWatcher />
@@ -259,7 +265,7 @@ Drishya/ (sms2/)
         │   ├── meetingsApi.js
         │   └── noticesApi.js            # Per-user read notice state & in-flight deduplication
         ├── commonform/                  # Multi-step registration form components
-        ├── components/                  # Sidebar (scroll progress dot), DashboardHeader, SessionSecurityGuard, 3D Canvases, Modals
+        ├── components/                  # Sidebar (scroll progress dot), DashboardHeader, ErrorBoundary, SessionSecurityGuard, 3D Canvases, Modals
         └── pages/
             ├── commonpage/              # Login, Logout, Profile, Notice, TimeTable, MeetingsHub, VideoMeet
             ├── principal/               # PrincipalDashboard, PrincipalAttendancePage
@@ -275,7 +281,7 @@ Drishya/ (sms2/)
 
 - **Git**
 - **Docker & Docker Compose** *(recommended for one-command PostgreSQL + Redis + Celery + Nginx stack)*
-- Or for manual local execution: **Python 3.10+**, **PostgreSQL 16** *(optional locally — SQLite test fallback works offline)*, **Node.js & npm**, and *(optional)* **Redis**
+- Or for manual local execution: **Python 3.12+** *(pinned to `3.13.12` in `backend/.python-version`)*, **PostgreSQL 16** *(optional locally — `DB_ENGINE=sqlite` works offline)*, **Node.js & npm**, and *(optional)* **Redis**
 
 ---
 
@@ -368,11 +374,15 @@ In a new terminal from the repository root:
 
 ```bash
 cd frontend
+cp .env.example .env   # Optionally set VITE_API_BASE_URL (defaults to http://127.0.0.1:8000)
 npm install
 npm run dev
 ```
 
 Open **`http://localhost:5173`** in your browser.
+
+> [!NOTE]
+> When deploying to **Vercel**, set **`VITE_API_BASE_URL`** in **Project Settings → Environment Variables** to your live **Render** backend URL (no trailing slash, e.g. `https://your-backend.onrender.com`). Both `vercel.json` (root) and `frontend/vercel.json` are included so SPA routing works regardless of your Vercel Root Directory setting.
 
 ### 4. Optional Services: Redis, Celery, SMTP & AI
 

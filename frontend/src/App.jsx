@@ -5,6 +5,7 @@ import Notification from "./components/Notify";
 import GlobalAnimatedSelects from "./components/GlobalAnimatedSelects";
 import { RequireAuth, SessionTimeoutWatcher } from "./components/SessionSecurityGuard";
 import { ThemeProvider } from "./context/ThemeContext";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 // Route-level code splitting for fast initial load & smaller chunks
 const StudentDashboard = lazy(() => import("./pages/student/StudentDashboard"));
@@ -108,8 +109,9 @@ function App() {
         <Notification />
         <GlobalAnimatedSelects />
         <SessionTimeoutWatcher />
-        <Suspense fallback={<PageLoader />}>
-          <Routes>
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
             {/* Public / Auth */}
             <Route path="/" element={<Login />} />
             <Route path="/reset-password" element={<Login />} />
@@ -227,8 +229,9 @@ function App() {
 
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </BrowserRouter>
     </ThemeProvider>
   );
