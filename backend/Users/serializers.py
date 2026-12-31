@@ -72,6 +72,11 @@ class BaseUserRegistrationSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         normalized = value.strip().lower()
+        allowed_domains = ("@drishya.edu", "@gmail.com")
+        if not normalized.endswith(allowed_domains):
+            raise serializers.ValidationError(
+                "Email must end with @drishya.edu or @gmail.com."
+            )
         if User.objects.filter(email__iexact=normalized).exists():
             raise serializers.ValidationError("A user with this email already exists.")
         return normalized
@@ -199,6 +204,24 @@ class ResetPasswordSerializer(serializers.Serializer):
 
 class ChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({
+                "confirm_password": "New passwords do not match."
+            })
+        try:
+            validate_password(attrs["new_password"])
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({
+                "new_password": list(exc.messages)
+            })
+        return attrs
+
+
+class SuperuserPrincipalPasswordSerializer(serializers.Serializer):
     new_password = serializers.CharField(write_only=True, trim_whitespace=False)
     confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
 

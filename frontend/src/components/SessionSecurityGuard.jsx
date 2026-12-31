@@ -17,7 +17,6 @@ const PUBLIC_PATHS = new Set([
   "/",
   "/logout",
   "/reset-password",
-  "/auth/github/callback",
 ]);
 
 function isPublicPath(pathname) {

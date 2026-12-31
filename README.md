@@ -28,7 +28,7 @@
 **Drishya** unifies daily academic and administrative operations for schools under a single, secure, role-governed platform:
 
 - **Institutional Governance**: Hierarchical access control separating **Principal**, **Management (`HEAD` & `STAFF`)**, **Teacher**, **Student**, **Librarian**, and private **Django Admin Superuser** accounts.
-- **Optimization & Automation**: Hybrid **LLM + Google OR-Tools CP-SAT** clash-free timetable solver and **template-first + LLM-polished** report-card remark generator.
+- **Optimization & Automation**: 6-stage **AI-Guided Hyper-Heuristic Timetable Generator** (Gemini Requirement Interpreter + AI Heuristic Selector + Google OR-Tools **CP-SAT** / Hybrid CSP + AI Timetable Evaluator) and **template-first + LLM-polished** report-card remark generator.
 
 - **Assessments & Learning**: 8-type online examination engine with auto-grading and timer auto-submit, due-date-locked assignments, dual-mode attendance, library workflows, and live **WebRTC** classes & leadership meetings.
 
@@ -40,8 +40,8 @@
 
 | Portal | Scope & Key Capabilities |
 | --- | --- |
-| **Principal** | Dedicated `Principal` app & command-center dashboard (`/principal/dashboard`). Full institutional oversight across Management (`HEAD` & `STAFF`), Teachers, Librarians, Students, classes, subjects, notices, examinations, attendance summaries, library stock, and **Principal/Management/Teacher video meetings** (`MTG-XXX-XXX`). Can activate/deactivate any user account (`MANAGEMENT_HEAD`, `MANAGEMENT_STAFF`, `TEACHER`, `LIBRARIAN`, `STUDENT`). Single-Principal DB constraint (`only_one_principal`); Principal password is locked against modification and kept separate from the private Django Admin superuser. |
-| **Management (`HEAD` & `STAFF`)** | Registers and manages teachers, students, librarians, class sections, subjects, allocations, notices, examination analytics, attendance policies, library inventory overview, and the **AI Timetable Studio**. Both Head and Staff can toggle active status for Teachers, Students, and Librarians. |
+| **Principal** | Dedicated `Principal` app & command-center dashboard (`/principal/dashboard`). Full institutional oversight across Management (`HEAD` & `STAFF`), Teachers, Librarians, Students, classes, subjects, notices, examinations, attendance summaries, library stock, and **Principal/Management/Teacher video meetings** (`MTG-XXX-XXX`). Can activate/deactivate any user account (`MANAGEMENT_HEAD`, `MANAGEMENT_STAFF`, `TEACHER`, `LIBRARIAN`, `STUDENT`). Single-Principal DB constraint (`only_one_principal`); Principal password can only be changed by a superuser (`POST /users/principal/change-password/` or Django Admin) and is kept separate from the private Django Admin superuser. |
+| **Management (`HEAD` & `STAFF`)** | **Management Head** can register **Management Staff, Teachers, Librarians, and Students**, manage class sections/subjects/notices/analytics, and run the **AI Hyper-Heuristic Timetable Generator**. **Management Staff** registers Teachers, Librarians, and Students. Both Head and Staff can publish notices and toggle active status for Teachers, Students, and Librarians (`HEAD` can also toggle `STAFF`). |
 | **Teacher** | Manages assigned class rosters and timetables, conducts daily or per-period attendance sessions, creates due-date assignments, authors multi-format online tests, inspects student answers, approves report-card remarks, views `TeacherAcademicResultsPage`, and hosts **live online classes** (`CLS-XXX-XXX`). |
 | **Student** | Views personal timetable, class teacher info, KPIs, unread-aware notices, assignment uploads (locked after `due_date`), timed online exams with auto-submit, published results/remarks, attendance self-check-in codes, library catalog, and live classes. |
 | **Librarian** | Maintains physical book catalog (ISBN, shelf, copies, cover image), issues and returns books, manages student reservations, enforces overdue fine policies (`LibraryPolicy`), and inspects school timetables and notices. |
@@ -52,27 +52,34 @@
 
 ### 1. Security, Session Governance & Background Mailing
 
-- **JWT & Social OAuth**: Short-lived access tokens (`30m`) with `1d` refresh tokens (`djangorestframework-simplejwt`), silent Axios refresh (`frontend/src/services/api.js`), **Google Sign-In**, and **GitHub OAuth**.
+- **JWT Authentication**: Short-lived access tokens (`30m`) with `1d` refresh tokens (`djangorestframework-simplejwt`) and silent Axios refresh (`frontend/src/services/api.js`).
 
 - **15-Minute Idle Timeout & Route Guards**: `SessionTimeoutWatcher` and `RequireAuth` (`SessionSecurityGuard.jsx`, `authSession.js`) enforce credentialed access across all portal routes, log out inactive users after 15 minutes (with a 1-minute warning), and redirect to `/`.
 
-- **Shared Registration Base Serializer**: `BaseUserRegistrationSerializer` (`Users/serializers.py`) enforces mandatory, non-blank `username`, `email`, `first_name`, `last_name`, `password1`, and `password2` across Management (`HEAD` & `STAFF`), Teacher, Student, and Librarian registration serializers—with centralized case-insensitive duplicate checks, password matching (reported on `password2`), and Django `validate_password` checks.
+- **Shared Registration Base Serializer & `@drishya.edu` Email Enforcement**: `BaseUserRegistrationSerializer` (`Users/serializers.py`) enforces mandatory, non-blank `username`, `email` (must end with `@drishya.edu`), `first_name`, `last_name`, `password1`, and `password2` across Management (`HEAD` & `STAFF`), Teacher, Student, and Librarian registration serializers—with centralized case-insensitive duplicate checks, password matching (reported on `password2`), and Django `validate_password` checks. Matching live `@drishya.edu` validation and inline feedback run in `AccountDetail.jsx`, `RegsterTeacher.jsx`, `ResgisterStudent.jsx`, and `ProfilePage.jsx`.
 
-- **Principal App, Protection & Account Separation**: Dedicated `Principal` Django app (`backend/Principal/`) with `PrincipalProfile`, `IsPrincipal` permissions, and `/principal/*` APIs backing `PrincipalDashboard.jsx`. Created via `python manage.py create_principal` (interactive, CLI flags, or `PRINCIPAL_*` env vars—ideal for Render Shell) or `init_demo_accounts` as a non-superuser account (`is_superuser=False, is_staff=False`) separate from the private Django Admin superuser (`role=MANAGEMENT`). Password reset, forgot-password OTP, and profile password changes are blocked (`403`) for the Principal account.
+- **Principal App, Superuser-Only Password Control & Account Separation**: Dedicated `Principal` Django app (`backend/Principal/`) with `PrincipalProfile`, `IsPrincipal` permissions, and `/principal/*` APIs backing `PrincipalDashboard.jsx`. Created via `python manage.py create_principal` (interactive, CLI flags, or `PRINCIPAL_*` env vars—ideal for Render Shell) or `init_demo_accounts` as a non-superuser account (`is_superuser=False, is_staff=False`) separate from the private Django Admin superuser (`role=MANAGEMENT`). Password reset, forgot-password OTP, and self-service password change are blocked (`403`) for the Principal account; **only a Django superuser** may change the Principal's password via `POST /users/principal/change-password/` or Django Admin (`CustomUserAdmin` inheriting from `UserAdmin` with proper hashing).
+
+- **Profile Photo & Default Cartoon Avatar**: `ProfilePage.jsx` displays each user's uploaded `profile_picture` (absolute or relative URL) and automatically falls back to an optimized cartoon boy avatar (`frontend/src/assets/default-boy-avatar.jpg`) when no photo is uploaded or if an image fails to load.
 
 - **Role-Based API Rate Limiting**: Custom `RoleBasedUserRateThrottle` (`Drishya/throttles.py`) reads `DEFAULT_THROTTLE_RATES` (`Drishya/settings.py`) per hour by role: **`20/hr` Anon**, **`100/hr` Default User**, **`200/hr` Student**, **`500/hr` Teacher & Librarian**, **`1000/hr` Management**, and **`2000/hr` Principal**.
 
-- **CORS, CSRF & Conditional PostgreSQL SSL**: `settings.py` automatically builds `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` from `CORS_ALLOWED_ORIGINS` env plus `FRONTEND_URL` (and local Vite origins when `DEBUG=True`), and applies `sslmode` (`POSTGRES_SSLMODE`, default `require`) only for remote PostgreSQL hosts (skipping `localhost`, `127.0.0.1`, and `postgres`).
+- **Supabase / PostgreSQL, CORS & CSRF**: `settings.py` supports both discrete `POSTGRES_*` vars and `DATABASE_URL` URIs (`postgres://` / `postgresql://`), automatically handles Supabase Transaction Pooler (`port=6543` → `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `prepare_threshold=None`), warns on stderr if falling back to SQLite while a remote `POSTGRES_HOST` is set, builds `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` from env plus `FRONTEND_URL` (and local Vite origins when `DEBUG=True`), and applies `sslmode` (`POSTGRES_SSLMODE`, default `require`) for remote PostgreSQL hosts.
 
 - **Asynchronous Celery + Redis Emails**: Dispatches HTML + plain-text emails (`Users/tasks.py`) on password reset requests, new assignments created by teachers, student assignment submissions, published/started tests, and newly started live classes—with automatic local fallback (`CELERY_TASK_ALWAYS_EAGER` + `LocMemCache`) when Redis is absent.
 
 - **Per-User Notice Read Tracking**: `NoticeRead` (`Management/models.py`) and `noticesApi.js` sync unread notice state per user across `/users/notices/`, `/users/notices/mark-read/`, and every dashboard notification bell so counts clear once notices are read.
 
-### 2. Hybrid AI + OR-Tools CP-SAT Timetable Studio
+### 2. AI-Guided Hyper-Heuristic Timetable Generator
 
-- **Grounded Parser & Validator (`Management/timetable_agent.py`)**: Converts natural-language constraints into strict JSON validated against live database `ClassSection`, `Subject`, `TeacherProfile`, and `TeacherClassSubject` records so entities are never invented.
+Wrapped cleanly around OR-Tools **CP-SAT** (6-stage pipeline with deterministic fallbacks when offline):
 
-- **Deterministic CP-SAT Solver (`Management/timetable_solver.py`)**: Google **OR-Tools** enforces zero teacher/class clashes, subject qualification rules, unavailable slots, daily teacher limits, and weekly quotas while optimizing for minimal teacher gaps—complete with infeasibility relaxation diagnostics.
+1. **Natural-Language Input (`AgentTimetablePage.jsx`)**: Free-text rules (e.g., *"Keep Mathematics in the morning and avoid consecutive periods for teachers."*) or structured quotas + preference toggles.
+2. **Gemini Requirement Interpreter (`Management/timetable_agent.py`)**: Uses `GEMINI_API_KEY` (`GEMINI_TIMETABLE_MODEL`, default `gemini-2.0-flash`) with strict JSON tool calling—plus deterministic RAG fallback—to extract classes, quotas, teacher availability, and soft preferences (`morningSubjects`, `afternoonSubjects`, `avoidConsecutiveTeachers`, `maxConsecutivePeriods`, `avoidConsecutiveSameSubject`, `minimizeTeacherGaps`), validated against live DB records.
+3. **AI Heuristic Selector (`Management/timetable_hyperheuristic.py`)**: Scores teacher availability ratio, demand utilization, scarcity, and complexity (`0–100`), adaptively choosing between `cp_sat_preference_max`, `cp_sat_balanced`, `cp_sat_tight_feasibility`, and `hybrid_lns_csp` (with optional Gemini guidance).
+4. **Scheduling Engine (`Management/timetable_solver.py`)**: Google **OR-Tools CP-SAT** enforces zero teacher/class clashes, qualifications, blocked slots, and daily caps while optimizing morning/afternoon placement, sliding-window non-consecutive teacher periods, and teacher idle gaps—with Hybrid MRV CSP fallback and infeasibility diagnostics.
+5. **AI Timetable Evaluator (`Management/timetable_hyperheuristic.py`)**: Scores schedules (`0–100` + letter grade `A+`–`D`) across **Teacher Workload**, **Subject Distribution**, **Free Periods & Gaps**, and **Preference Satisfaction**, with per-rule pass percentages and recommendations.
+6. **Final Timetable & Publish**: Interactive Class/Teacher grid, natural-language edit loop, narrator summary, and atomic DB publishing.
 
 ### 3. Examinations, Assignments & Report-Card Remarks
 
@@ -107,12 +114,13 @@
 | ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white) | **Python 3** | Core backend runtime |
 | ![Django](https://img.shields.io/badge/Django-6.1.3-092E20?style=flat-square&logo=django&logoColor=white) | **Django `6.1.3`** | ORM, migrations, admin, auth & middleware |
 | ![DRF](https://img.shields.io/badge/Django_REST_Framework-3.18.3-A30000?style=flat-square&logo=django&logoColor=white) | **DRF `3.18.3`** | REST APIs, permissions & `RoleBasedUserRateThrottle` |
-| ![JWT](https://img.shields.io/badge/SimpleJWT_%26_PyJWT-5.5.1_%2F_2.15.1-000000?style=flat-square&logo=jsonwebtokens&logoColor=white) | **SimpleJWT `5.5.1` / PyJWT `2.15.1`** | JWT token issuance, refresh & OAuth token verification |
+| ![JWT](https://img.shields.io/badge/SimpleJWT_%26_PyJWT-5.5.1_%2F_2.15.1-000000?style=flat-square&logo=jsonwebtokens&logoColor=white) | **SimpleJWT `5.5.1` / PyJWT `2.15.1`** | JWT token issuance and refresh |
 | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-psycopg2--binary-4169E1?style=flat-square&logo=postgresql&logoColor=white) | **PostgreSQL `16` / `psycopg2-binary`** | Primary relational database (Docker & `.env`), SQLite fallback for offline tests |
 | ![Redis](https://img.shields.io/badge/Redis_%26_django--redis-8.2.1_%2F_7.0.0-DC382D?style=flat-square&logo=redis&logoColor=white) | **`redis` `8.2.1` / `django-redis` `7.0.0`** | Versioned API response cache & Celery broker/result store |
 | ![Celery](https://img.shields.io/badge/Celery-5.7.0-37814A?style=flat-square&logo=celery&logoColor=white) | **Celery `5.7.0`** | Asynchronous background email dispatch (`Users/tasks.py`) |
 | ![OR-Tools](https://img.shields.io/badge/Google_OR--Tools-9.15.6755-4285F4?style=flat-square&logo=google&logoColor=white) | **OR-Tools CP-SAT `9.15.6755`** | Deterministic constraint-satisfaction timetable solver |
-| ![OpenAI](https://img.shields.io/badge/OpenAI_API-LLM_Agent-412991?style=flat-square&logo=openai&logoColor=white) | **OpenAI-compatible LLM** | Optional timetable NL parsing/narration & remark polishing |
+| ![Gemini](https://img.shields.io/badge/Google_Gemini-LLM_Agent-8E75B2?style=flat-square&logo=googlegemini&logoColor=white) | **Google Gemini API (`GEMINI_API_KEY`)** | Timetable requirement interpreter, heuristic selector & evaluator commentary |
+| ![OpenAI](https://img.shields.io/badge/OpenAI_API-Remark_Polish-412991?style=flat-square&logo=openai&logoColor=white) | **OpenAI-compatible LLM** | Optional report-card remark polishing |
 | ![Pandas](https://img.shields.io/badge/Pandas_%26_NumPy-3.1.2_%2F_2.5.5-150458?style=flat-square&logo=pandas&logoColor=white) | **Pandas `3.1.2` / NumPy `2.5.5` / Pillow `13.0.0`** | Analytics processing, media/image handling & exports |
 | ![Gunicorn](https://img.shields.io/badge/Gunicorn-WSGI_Server-499848?style=flat-square&logo=gunicorn&logoColor=white) | **Gunicorn & `django-cors-headers` `4.9.0`** | Production WSGI server & CORS handling |
 
@@ -162,7 +170,7 @@
 Drop PNG captures into `docs/screenshots/` and paste any of these Markdown lines below the portal galleries:
 
 ```markdown
-[![Login Page (3D Three.js Scene & OAuth)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
+[![Login Page (3D Three.js Scene)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
 [![Logout Page (Interactive 3D School Scene)](https://img.youtube.com/vi/BBDXAa1mHMw/maxresdefault.jpg)](https://youtu.be/BBDXAa1mHMw)
 ![Principal Command Center Dashboard](docs/screenshots/05-principal-dashboard.png)
 ![Librarian Dashboard & Inventory Overview](docs/screenshots/06-librarian-dashboard.png)
@@ -189,14 +197,14 @@ Drishya/ (sms2/)
 ├── docker-compose.yml                   # Stack: PostgreSQL 16, Redis 7, Django/Gunicorn, Celery Worker, Nginx Frontend
 ├── backend/
 │   ├── .dockerignore
-│   ├── .env.example                     # PostgreSQL, Redis, Celery, SMTP, OAuth, Demo Principal & AI keys
+│   ├── .env.example                     # PostgreSQL, Redis, Celery, SMTP, Demo Principal & AI keys
 │   ├── Dockerfile                       # Python 3.13 + libpq-dev + Gunicorn image
 │   ├── entrypoint.sh                    # Runs migrate, init_demo_accounts & collectstatic before boot
 │   ├── manage.py
 │   ├── list_urls.py                     # Utility script to print all registered API routes
-│   ├── requirements.txt
+│   ├── requirements.txt             # Includes python-dotenv, psycopg2-binary, ortools, celery, redis, etc.
 │   ├── Drishya/                         # Core Django project configuration
-│   │   ├── settings.py                  # PostgreSQL/SQLite DB, SSL, CORS/CSRF, JWT, Throttling, Redis, Celery, SMTP, OAuth, CDN
+│   │   ├── settings.py                  # PostgreSQL/SQLite DB, SSL, CORS/CSRF, JWT, Throttling, Redis, Celery, SMTP, CDN
 │   │   ├── throttles.py                 # RoleBasedUserRateThrottle (reads DEFAULT_THROTTLE_RATES by role)
 │   │   ├── urls.py                      # Root API URL mounts
 │   │   ├── celery.py                    # Celery app & thread-pool/eager fallback
@@ -204,7 +212,7 @@ Drishya/ (sms2/)
 │   │   ├── middleware.py
 │   │   ├── asgi.py
 │   │   └── wsgi.py
-│   ├── Users/                           # Custom User model, JWT, OAuth, BaseUserRegistrationSerializer, Celery mail tasks
+│   ├── Users/                           # Custom User model, JWT, BaseUserRegistrationSerializer, Celery mail tasks
 │   │   ├── serializers.py               # BaseUserRegistrationSerializer, JWT & password flow serializers
 │   │   └── management/commands/
 │   │       └── init_demo_accounts.py    # Seeds separate non-superuser Demo Principal & private Superuser
@@ -212,8 +220,9 @@ Drishya/ (sms2/)
 │   │   └── management/commands/
 │   │       └── create_principal.py      # Shell command to create the single normal Principal account (Render Shell ready)
 │   ├── Management/                      # Admin APIs, ClassSections, Subjects, Notices, NoticeRead, AI Timetable
-│   │   ├── timetable_agent.py           # LLM/structured prompt parser, roster validator & narrator
-│   │   └── timetable_solver.py          # Google OR-Tools CP-SAT clash-free solver
+│   │   ├── timetable_agent.py           # Gemini requirement interpreter, DB validator, narrator & NL edit loop
+│   │   ├── timetable_hyperheuristic.py  # AI heuristic selector (4 strategies) & 4-dimension timetable evaluator
+│   │   └── timetable_solver.py          # Google OR-Tools CP-SAT + Hybrid MRV CSP clash-free solver
 │   ├── Teacher/                         # Teacher profiles, Assignments, Offline TestMarks, Class/Student views
 │   ├── Student/                         # Student profiles, Assignment submissions, Test/Marks views
 │   ├── Examinations/                    # Online Tests, 8 question types, Auto-grading, Attempts & Remarks engine
@@ -234,7 +243,7 @@ Drishya/ (sms2/)
         ├── App.jsx                      # Lazy-loaded routes, <RequireAuth> & <SessionTimeoutWatcher />
         ├── main.jsx
         ├── index.css
-        ├── assets/                      # Dashboard screenshots
+        ├── assets/                      # Dashboard screenshots & default-boy-avatar.jpg fallback
         ├── context/
         │   └── ThemeContext.jsx         # Light/Dark theme state
         ├── effect/
@@ -342,7 +351,7 @@ python manage.py createsuperuser   # Private admin/DB superuser (role defaults t
 ```
 
 > [!NOTE]
-> `create_principal` (and `init_demo_accounts`) creates a non-superuser **Principal** (`is_superuser=False, is_staff=False`) whose password is locked against resets or edits. Only one `PRINCIPAL` account is permitted (`only_one_principal` DB constraint). Keep `createsuperuser` private for `/admin/` and database maintenance.
+> `create_principal` (and `init_demo_accounts`) creates a non-superuser **Principal** (`is_superuser=False, is_staff=False`). Only one `PRINCIPAL` account is permitted (`only_one_principal` DB constraint), and its password can **only be changed by a Django superuser** (via Django Admin or `POST /users/principal/change-password/`). Keep `createsuperuser` private for `/admin/` and database maintenance.
 
 4. Start the Django server (default frontend API URL in `frontend/src/services/api.js` is `http://127.0.0.1:8000`):
 
@@ -365,19 +374,22 @@ npm run dev
 
 Open **`http://localhost:5173`** in your browser.
 
-### 4. Optional Services: Redis, Celery, SMTP, OAuth & OpenAI
+### 4. Optional Services: Redis, Celery, SMTP & AI
 
 Full environment variable reference in [`backend/.env.example`](backend/.env.example):
 
 ```bash
-# Database (PostgreSQL)
+# Database (PostgreSQL / Supabase)
+# For Supabase on IPv4 networks, use the Session Pooler host (NOT db.<ref>.supabase.co)
 DB_ENGINE=postgresql
-POSTGRES_DB=drishya
-POSTGRES_USER=drishya
+POSTGRES_DB=postgres
+POSTGRES_USER=postgres
 POSTGRES_PASSWORD=drishya_pass
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
 POSTGRES_SSLMODE=require          # Applied automatically for remote hosts only
+# Or pass a single URI (overrides discrete POSTGRES_* vars; port 6543 auto-enables Transaction Pooler options)
+# DATABASE_URL=postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
 
 # CORS / Frontend Origin
 FRONTEND_URL=http://localhost:5173
@@ -411,12 +423,9 @@ EMAIL_HOST_USER=your-email@example.com
 EMAIL_HOST_PASSWORD=your-app-password
 DEFAULT_FROM_EMAIL="Drishya Support <noreply@drishya.local>"
 
-# Social Login (OAuth)
-GOOGLE_CLIENT_ID=your-google-oauth-client-id
-GITHUB_CLIENT_ID=your-github-oauth-client-id
-GITHUB_CLIENT_SECRET=your-github-oauth-client-secret
-
-# Optional AI LLM Layer (Timetable Agent & Report-Card Remark Polish)
+# Optional AI LLM Layer (Gemini Timetable Hyper-Heuristic & Report-Card Remark Polish)
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_TIMETABLE_MODEL=gemini-2.0-flash
 OPENAI_API_KEY=your-openai-api-key
 OPENAI_TIMETABLE_MODEL=gpt-4o-mini
 OPENAI_REMARKS_MODEL=gpt-4o-mini
@@ -459,7 +468,7 @@ All backend routes are mounted in `backend/Drishya/urls.py`:
 | Prefix | App | Purpose |
 | --- | --- | --- |
 | `/admin/` | Django Admin | Private administrative interface |
-| `/users/` | `Users` | Auth, JWT refresh, Google/GitHub OAuth, password lock/reset, common notices/read-tracking & timetable |
+| `/users/` | `Users` | Auth, JWT refresh, password flows & superuser-only Principal password change (`/users/principal/change-password/`), common notices/read-tracking & timetable |
 | `/principal/` | `Principal` | Principal profile, dashboard stats, school-wide overview, user directories & activate/deactivate controls |
 | `/management/` | `Management` | Management CRUD, class sections, subjects, notices & AI Timetable Studio |
 | `/teacher/` | `Teacher` | Assignments, offline test marks, directories, teacher notices & class views |

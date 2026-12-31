@@ -113,7 +113,6 @@ function App() {
             {/* Public / Auth */}
             <Route path="/" element={<Login />} />
             <Route path="/reset-password" element={<Login />} />
-            <Route path="/auth/github/callback" element={<Login />} />
             <Route path="/logout" element={<LogoutPage />} />
 
             {/* Universal Profile Route */}

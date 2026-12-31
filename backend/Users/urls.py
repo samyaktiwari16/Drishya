@@ -11,9 +11,7 @@ from .views import (
   ForgotPasswordView, 
   ResetPasswordView,
   ChangePasswordView,
-  AuthProvidersView,
-  GoogleOAuthLoginView,
-  GitHubOAuthLoginView,
+  PrincipalPasswordChangeBySuperuserView,
   UserProfileView,
   ProfileUpdateAPIView,
   UserStatusToggleAPIView,
@@ -94,18 +92,8 @@ urlpatterns = [
         name="change-password",
     ),
     path(
-        "auth/providers/",
-        AuthProvidersView.as_view(),
-        name="auth-providers",
-    ),
-    path(
-        "auth/google/",
-        GoogleOAuthLoginView.as_view(),
-        name="auth-google",
-    ),
-    path(
-        "auth/github/",
-        GitHubOAuthLoginView.as_view(),
-        name="auth-github",
+        "principal/change-password/",
+        PrincipalPasswordChangeBySuperuserView.as_view(),
+        name="principal-change-password-superuser",
     ),
 ]

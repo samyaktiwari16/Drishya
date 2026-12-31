@@ -299,11 +299,6 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Drishya Support <nore
 PASSWORD_RESET_TIMEOUT = 600  # 10 minutes
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 
-# Social OAuth Configuration (Google & GitHub)
-GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
-GITHUB_CLIENT_ID = os.environ.get("GITHUB_CLIENT_ID", "")
-GITHUB_CLIENT_SECRET = os.environ.get("GITHUB_CLIENT_SECRET", "")
-
 _env_cors = [
     origin.strip().rstrip("/")
     for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")
@@ -320,6 +315,6 @@ if DEBUG:
 
 api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 
-CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOWED_ORIGINS = _env_cors
 CSRF_TRUSTED_ORIGINS = _env_cors

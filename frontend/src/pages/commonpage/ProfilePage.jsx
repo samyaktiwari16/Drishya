@@ -32,6 +32,7 @@ import api from "../../services/api";
 import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import { Card, Badge, LoadingSpinner } from "../../components/UIComponents";
+import defaultBoyAvatar from "../../assets/default-boy-avatar.jpg";
 
 export default function ProfilePage() {
   const [searchParams] = useSearchParams();
@@ -56,6 +57,7 @@ export default function ProfilePage() {
   const [showPw, setShowPw] = useState({ current: false, next: false, confirm: false });
 
   const [profile, setProfile] = useState(null);
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState("");
   const [editForm, setEditForm] = useState({
     first_name: "",
     last_name: "",
@@ -170,6 +172,12 @@ export default function ProfilePage() {
       return;
     }
 
+    const trimmedEmail = editForm.email.trim();
+    if (trimmedEmail && !trimmedEmail.toLowerCase().endsWith("@drishya.edu")) {
+      toast.error("Email must end with @drishya.edu (e.g., name@drishya.edu).");
+      return;
+    }
+
     setIsSaving(true);
 
     try {
@@ -246,6 +254,13 @@ export default function ProfilePage() {
   const displayName = profile?.full_name || [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || profile?.username || "User";
   const idNumber = profile?.employee_id || profile?.admission_number || "ID-2026";
   const isActive = profile?.is_active !== false;
+  const rawPhoto = typeof profile?.profile_picture === "string" ? profile.profile_picture.trim() : "";
+  const resolvedPhotoUrl = rawPhoto
+    ? /^https?:\/\/|^data:/i.test(rawPhoto)
+      ? rawPhoto
+      : `${(api.defaults.baseURL || "").replace(/\/$/, "")}/${rawPhoto.replace(/^\/+/, "")}`
+    : defaultBoyAvatar;
+  const avatarSrc = failedPhotoUrl === resolvedPhotoUrl ? defaultBoyAvatar : resolvedPhotoUrl;
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -295,8 +310,17 @@ export default function ProfilePage() {
 
                 <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                   <div className="flex items-center gap-4 sm:gap-5">
-                    <div className="flex size-18 sm:size-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-2xl sm:text-3xl font-extrabold text-white shadow-lg shadow-emerald-500/25">
-                      {displayName.charAt(0).toUpperCase()}
+                    <div className="size-18 sm:size-20 shrink-0 overflow-hidden rounded-2xl border-2 border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 shadow-lg shadow-emerald-500/20">
+                      <img
+                        src={avatarSrc}
+                        alt={`${displayName} profile photo`}
+                        onError={() => {
+                          if (avatarSrc !== defaultBoyAvatar) {
+                            setFailedPhotoUrl(resolvedPhotoUrl);
+                          }
+                        }}
+                        className="size-full object-cover object-center"
+                      />
                     </div>
 
                     <div>
@@ -657,9 +681,18 @@ export default function ProfilePage() {
                             type="email"
                             value={editForm.email}
                             onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                            placeholder="your.email@school.com"
-                            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-800 dark:text-slate-100 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                            placeholder="name@drishya.edu"
+                            className={`w-full rounded-xl border bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-800 dark:text-slate-100 outline-none transition focus:ring-2 ${
+                              editForm.email.trim() && !editForm.email.trim().toLowerCase().endsWith("@drishya.edu")
+                                ? "border-rose-400 dark:border-rose-600 focus:border-rose-500 focus:ring-rose-500/20"
+                                : "border-slate-200 dark:border-slate-700 focus:border-emerald-500 focus:ring-emerald-500/20"
+                            }`}
                           />
+                          {editForm.email.trim() && !editForm.email.trim().toLowerCase().endsWith("@drishya.edu") && (
+                            <p className="mt-1 text-[11px] font-medium text-rose-500">
+                              Email must end with @drishya.edu (e.g., name@drishya.edu).
+                            </p>
+                          )}
                         </div>
 
                         <div>

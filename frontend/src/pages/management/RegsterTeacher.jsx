@@ -210,6 +210,17 @@ export default function TeacherRegistration() {
     setLoading(true);
     setErrors({});
 
+    const email = (form.email || "").trim().toLowerCase();
+    if (!email.endsWith("@drishya.edu")) {
+      setErrors((prev) => ({
+        ...prev,
+        email: "Email must end with @drishya.edu (e.g., name@drishya.edu).",
+      }));
+      toast.error("Please use a valid @drishya.edu email address.");
+      setLoading(false);
+      return;
+    }
+
     const pwd1 = form.password1 || form.password;
     const pwd2 = form.password2;
 
@@ -257,6 +268,7 @@ export default function TeacherRegistration() {
         setErrors(responseData);
         toast.error(
           responseData.detail ||
+          responseData.email?.[0] ||
           responseData.non_field_errors?.[0] ||
           "Registration failed. Please check the fields below."
         );
@@ -269,7 +281,7 @@ export default function TeacherRegistration() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
+    <div className="auth-ambient-bg auth-stroke-icons flex min-h-screen bg-slate-950 text-slate-100 transition-colors">
       <Sidebar
         role={currentUserRole}
         isOpen={sidebarOpen}
@@ -325,18 +337,18 @@ export default function TeacherRegistration() {
 
         {/* Registration Form */}
         <main className="flex-1 p-4 sm:p-8 max-w-5xl w-full mx-auto space-y-6">
-          {/* Role Selection Section with Light Green Dropdown */}
-          <section className="rounded-3xl border border-[#6ee7b7] dark:border-emerald-800/80 bg-[#f0fdf4] dark:bg-emerald-950/20 p-6 sm:p-8 shadow-sm">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-emerald-200/60 dark:border-emerald-800/60">
+          {/* Role Selection Section */}
+          <section className="auth-glass-card rounded-3xl border border-slate-700/80 bg-slate-900/70 p-6 sm:p-8 backdrop-blur-md">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-700/70">
               <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-                  <roleMeta.icon size={20} />
+                <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/25">
+                  <roleMeta.icon size={20} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  <h2 className="text-base font-bold text-white">
                     Designation & Staff Role
                   </h2>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                  <p className="text-xs text-slate-300">
                     {isPrincipal
                       ? "Principal Authority: Appoint Head Management for institution leadership."
                       : isHeadManagement

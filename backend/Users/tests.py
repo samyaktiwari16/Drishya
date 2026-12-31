@@ -415,36 +415,6 @@ class MailCacheAuthEnhancementTests(TestCase):
         test_subjects = [m.subject for m in mail.outbox]
         self.assertTrue(any("Test Started: Optics Quiz" in s for s in test_subjects))
 
-    def test_oauth_providers_and_google_verification(self):
-        import json
-        from unittest.mock import patch, MagicMock
-        from django.test import override_settings
-
-        res_prov = self.client.get("/users/auth/providers/")
-        self.assertEqual(res_prov.status_code, status.HTTP_200_OK)
-        self.assertIn("google_enabled", res_prov.data)
-        self.assertIn("github_enabled", res_prov.data)
-
-        # Without config -> 503
-        res_unconf = self.client.post("/users/auth/google/", {"credential": "abc"})
-        self.assertEqual(res_unconf.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
-
-        # With GOOGLE_CLIENT_ID configured and mocked Google tokeninfo response
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps({
-            "aud": "test-google-client-id",
-            "email": "stud_mail@school.edu",
-            "email_verified": "true",
-        }).encode("utf-8")
-        mock_resp.__enter__.return_value = mock_resp
-
-        with override_settings(GOOGLE_CLIENT_ID="test-google-client-id"):
-            with patch("urllib.request.urlopen", return_value=mock_resp):
-                res_ok = self.client.post("/users/auth/google/", {"credential": "valid-id-token"})
-                self.assertEqual(res_ok.status_code, status.HTTP_200_OK)
-                self.assertIn("access", res_ok.data)
-                self.assertEqual(res_ok.data["username"], "stud_mail")
-
     def test_dashboard_stats_caching_and_vary_header(self):
         self.client.force_authenticate(user=self.teacher_user)
         res1 = self.client.get("/management/stats/")
@@ -961,3 +931,64 @@ class BaseUserRegistrationSerializerTests(TestCase):
                 {"title": "Blocked Notice", "description": "Details", "is_active": True},
             )
             self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_only_superuser_can_change_principal_password(self):
+        from django.contrib import admin
+        from django.core.exceptions import PermissionDenied
+        from django.test import RequestFactory
+
+        principal = User.objects.create_user(
+            username="prin_pw_test",
+            email="prin_pw@drishya.edu",
+            password="Principal@123",
+            role="PRINCIPAL",
+        )
+        superuser = User.objects.create_superuser(
+            username="super_pw_test",
+            email="super_pw@drishya.edu",
+            password="SuperPass#2026",
+            role="MANAGEMENT",
+        )
+        staff_admin = User.objects.create_user(
+            username="staff_admin_pw",
+            email="staff_admin_pw@drishya.edu",
+            password="StaffPass#2026",
+            role="MANAGEMENT",
+            is_staff=True,
+            is_superuser=False,
+        )
+
+        client = APIClient()
+        payload = {
+            "new_password": "UpdatedPrincipal#2027",
+            "confirm_password": "UpdatedPrincipal#2027",
+        }
+
+        # Principal and non-superuser staff cannot change Principal's password via API
+        for blocked in (principal, staff_admin):
+            client.force_authenticate(user=blocked)
+            res = client.post("/users/principal/change-password/", payload)
+            self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Principal cannot change own password via /users/change-password/
+        client.force_authenticate(user=principal)
+        res_self = client.post(
+            "/users/change-password/",
+            {"current_password": "Principal@123", **payload},
+        )
+        self.assertEqual(res_self.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Non-superuser is_staff admin is blocked in Django Admin password change view
+        rf = RequestFactory()
+        req = rf.get(f"/admin/Users/user/{principal.pk}/password/")
+        req.user = staff_admin
+        user_admin = admin.site._registry[User]
+        with self.assertRaises(PermissionDenied):
+            user_admin.user_change_password(req, str(principal.pk))
+
+        # Superuser CAN change Principal's password via API
+        client.force_authenticate(user=superuser)
+        res_ok = client.post("/users/principal/change-password/", payload)
+        self.assertEqual(res_ok.status_code, status.HTTP_200_OK, res_ok.data)
+        principal.refresh_from_db()
+        self.assertTrue(principal.check_password("UpdatedPrincipal#2027"))

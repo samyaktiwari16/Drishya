@@ -1,11 +1,6 @@
 
-import json
 import secrets
-import urllib.error
-import urllib.parse
-import urllib.request
 
-from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
@@ -23,6 +18,7 @@ from .serializers import (
     ForgotPasswordSerializer,
     ResetPasswordSerializer,
     ChangePasswordSerializer,
+    SuperuserPrincipalPasswordSerializer,
 )
 from Management.serializers import (
     TimetableSerializer,
@@ -44,7 +40,6 @@ from django.utils.http import (
 from Management.models import Timetable, Notice, NoticeRead
 from Drishya.cache_utils import cache_get_or_set
 from .tasks import dispatch_email
-
 
 User = get_user_model()
 
@@ -191,21 +186,6 @@ def _otp_cache_key(user_id: int) -> str:
     return f"drishya:pw_otp:{user_id}"
 
 
-def _issue_jwt_for_user(user) -> dict:
-    refresh = CustomTokenObtainPairSerializer.get_token(user)
-    payload = {
-        "refresh": str(refresh),
-        "access": str(refresh.access_token),
-        "username": user.username,
-        "role": user.role,
-    }
-    if user.role == "MANAGEMENT" and hasattr(user, "management_profile"):
-        payload["management_level"] = user.management_profile.management_level
-    elif user.role == "PRINCIPAL":
-        payload["management_level"] = "HEAD"
-    return payload
-
-
 class ForgotPasswordView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -225,7 +205,7 @@ class ForgotPasswordView(APIView):
             user = users.first()
             if (user.role or "").upper() == "PRINCIPAL":
                 return Response(
-                    {"detail": "Principal account password cannot be changed or reset."},
+                    {"detail": "Principal account password can only be changed by a superuser."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
             uid = urlsafe_base64_encode(force_bytes(user.pk))
@@ -310,7 +290,7 @@ class ResetPasswordView(APIView):
 
         if (user.role or "").upper() == "PRINCIPAL":
             return Response(
-                {"message": "Principal account password cannot be changed or reset."},
+                {"message": "Principal account password can only be changed by a superuser."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -347,7 +327,7 @@ class ChangePasswordView(APIView):
         user = request.user
         if (user.role or "").upper() == "PRINCIPAL":
             return Response(
-                {"detail": "Principal account password cannot be changed."},
+                {"detail": "Principal account password can only be changed by a superuser."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -378,180 +358,45 @@ class ChangePasswordView(APIView):
         )
 
 
-class AuthProvidersView(APIView):
-    """GET /users/auth/providers/ -> Reports configured OAuth providers to Login UI."""
-    permission_classes = [AllowAny]
-    authentication_classes = []
-
-    def get(self, request):
-        return Response({
-            "google_enabled": bool(getattr(settings, "GOOGLE_CLIENT_ID", "")),
-            "google_client_id": getattr(settings, "GOOGLE_CLIENT_ID", ""),
-            "github_enabled": bool(
-                getattr(settings, "GITHUB_CLIENT_ID", "")
-                and getattr(settings, "GITHUB_CLIENT_SECRET", "")
-            ),
-            "github_client_id": getattr(settings, "GITHUB_CLIENT_ID", ""),
-        })
-
-
-class GoogleOAuthLoginView(APIView):
-    """
-    POST /users/auth/google/
-    Accepts { credential } (ID token) or { access_token } verified with Google OAuth APIs.
-    """
-    permission_classes = [AllowAny]
-    authentication_classes = []
+class PrincipalPasswordChangeBySuperuserView(APIView):
+    """POST /users/principal/change-password/ -> Only a Django superuser may change the Principal's password."""
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        client_id = getattr(settings, "GOOGLE_CLIENT_ID", "")
-        if not client_id:
+        if not request.user.is_superuser:
             return Response(
-                {"detail": "Google Sign-In is not configured on the server (missing GOOGLE_CLIENT_ID)."},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-
-        id_token = (request.data.get("credential") or request.data.get("id_token") or "").strip()
-        access_token = (request.data.get("access_token") or "").strip()
-        if not id_token and not access_token:
-            return Response(
-                {"detail": "Google credential or access_token is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            if id_token:
-                url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": id_token})
-                req = urllib.request.Request(url, method="GET")
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    info = json.loads(resp.read().decode("utf-8"))
-                if info.get("aud") != client_id:
-                    return Response({"detail": "Google token audience mismatch."}, status=status.HTTP_401_UNAUTHORIZED)
-            else:
-                ti_url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"access_token": access_token})
-                with urllib.request.urlopen(urllib.request.Request(ti_url), timeout=8) as resp:
-                    ti_info = json.loads(resp.read().decode("utf-8"))
-                if ti_info.get("aud") != client_id:
-                    return Response({"detail": "Google access token audience mismatch."}, status=status.HTTP_401_UNAUTHORIZED)
-                ui_req = urllib.request.Request(
-                    "https://www.googleapis.com/oauth2/v3/userinfo",
-                    headers={"Authorization": f"Bearer {access_token}"},
-                )
-                with urllib.request.urlopen(ui_req, timeout=8) as resp:
-                    info = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, ValueError, KeyError):
-            return Response({"detail": "Unable to verify Google token."}, status=status.HTTP_401_UNAUTHORIZED)
-
-        email = (info.get("email") or "").strip().lower()
-        email_verified = info.get("email_verified") in (True, "true", "True")
-        if not email or not email_verified:
-            return Response({"detail": "Google account does not have a verified email."}, status=status.HTTP_400_BAD_REQUEST)
-
-        users = User.objects.filter(email__iexact=email, is_active=True)
-        if users.count() != 1:
-            return Response(
-                {"detail": f"No unique active Drishya account matches email '{email}'. Contact administration."},
+                {"detail": "Only a superuser can change the Principal account password."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        user = users.first()
-        dispatch_email(
-            subject="New Sign-In via Google - Drishya SMS",
-            body_lines=[
-                f"Hello {user.get_full_name() or user.username},",
-                "You successfully signed in to Drishya using Google OAuth.",
-            ],
-            recipient_list=[user.email],
-            badge="Account Sign-In",
-        )
-        return Response(_issue_jwt_for_user(user), status=status.HTTP_200_OK)
-
-
-class GitHubOAuthLoginView(APIView):
-    """
-    POST /users/auth/github/
-    Accepts { code, redirect_uri } and exchanges it with GitHub OAuth APIs.
-    """
-    permission_classes = [AllowAny]
-    authentication_classes = []
-
-    def post(self, request):
-        client_id = getattr(settings, "GITHUB_CLIENT_ID", "")
-        client_secret = getattr(settings, "GITHUB_CLIENT_SECRET", "")
-        if not client_id or not client_secret:
+        principal = User.objects.filter(role="PRINCIPAL").first()
+        if not principal:
             return Response(
-                {"detail": "GitHub Sign-In is not configured on the server (missing GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET)."},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                {"detail": "Principal account not found."},
+                status=status.HTTP_404_NOT_FOUND,
             )
 
-        code = (request.data.get("code") or "").strip()
-        redirect_uri = (request.data.get("redirect_uri") or "").strip()
-        if not code:
-            return Response({"detail": "GitHub OAuth code is required."}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = SuperuserPrincipalPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
 
-        token_payload = {"client_id": client_id, "client_secret": client_secret, "code": code}
-        if redirect_uri:
-            token_payload["redirect_uri"] = redirect_uri
+        principal.set_password(serializer.validated_data["new_password"])
+        principal.save(update_fields=["password"])
 
-        try:
-            req = urllib.request.Request(
-                "https://github.com/login/oauth/access_token",
-                data=urllib.parse.urlencode(token_payload).encode("utf-8"),
-                headers={"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                token_data = json.loads(resp.read().decode("utf-8"))
-
-            gh_token = token_data.get("access_token")
-            if not gh_token:
-                return Response({"detail": "Invalid or expired GitHub authorization code."}, status=status.HTTP_401_UNAUTHORIZED)
-
-            emails_req = urllib.request.Request(
-                "https://api.github.com/user/emails",
-                headers={
-                    "Authorization": f"Bearer {gh_token}",
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "Drishya-SMS",
-                },
-            )
-            with urllib.request.urlopen(emails_req, timeout=8) as resp:
-                emails_data = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, ValueError, KeyError):
-            return Response({"detail": "Unable to complete GitHub OAuth verification."}, status=status.HTTP_401_UNAUTHORIZED)
-
-        verified_emails = [
-            e.get("email", "").strip().lower()
-            for e in (emails_data or [])
-            if isinstance(e, dict) and e.get("verified")
-        ]
-        primary_emails = [
-            e.get("email", "").strip().lower()
-            for e in (emails_data or [])
-            if isinstance(e, dict) and e.get("verified") and e.get("primary")
-        ]
-        email = (primary_emails or verified_emails or [""])[0]
-        if not email:
-            return Response({"detail": "GitHub account has no verified email address."}, status=status.HTTP_400_BAD_REQUEST)
-
-        users = User.objects.filter(email__iexact=email, is_active=True)
-        if users.count() != 1:
-            return Response(
-                {"detail": f"No unique active Drishya account matches email '{email}'. Contact administration."},
-                status=status.HTTP_403_FORBIDDEN,
+        if principal.email:
+            dispatch_email(
+                subject="Principal Password Updated - Drishya SMS",
+                body_lines=[
+                    f"Hello {principal.get_full_name() or principal.username},",
+                    "The Principal account password was updated by a system superuser.",
+                ],
+                recipient_list=[principal.email],
+                badge="Account Security",
             )
 
-        user = users.first()
-        dispatch_email(
-            subject="New Sign-In via GitHub - Drishya SMS",
-            body_lines=[
-                f"Hello {user.get_full_name() or user.username},",
-                "You successfully signed in to Drishya using GitHub OAuth.",
-            ],
-            recipient_list=[user.email],
-            badge="Account Sign-In",
+        return Response(
+            {"message": "Principal password updated successfully."},
+            status=status.HTTP_200_OK,
         )
-        return Response(_issue_jwt_for_user(user), status=status.HTTP_200_OK)
 
 
 class UserProfileView(APIView):
