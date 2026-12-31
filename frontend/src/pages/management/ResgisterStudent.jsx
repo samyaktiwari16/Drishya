@@ -49,10 +49,10 @@ function Field({
     <div className="min-w-0 space-y-1.5">
       <label
         htmlFor={name}
-        className="block text-xs font-bold text-slate-200"
+        className="block text-xs font-bold text-slate-700 dark:text-slate-200"
       >
         {label}
-        {required && <span className="ml-1 text-rose-400">*</span>}
+        {required && <span className="ml-1 text-rose-500 dark:text-rose-400">*</span>}
       </label>
 
       <div className="auth-input-shimmer">
@@ -63,7 +63,7 @@ function Field({
           value={value ?? ""}
           onChange={onChange}
           required={required}
-          className="auth-input-field w-full rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500"
+          className="auth-input-field w-full rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
           {...props}
         />
       </div>
@@ -213,7 +213,7 @@ export default function StudentRegistration() {
   };
 
   return (
-    <div className="auth-ambient-bg auth-stroke-icons flex min-h-screen bg-slate-950 text-slate-100 transition-colors">
+    <div className="auth-ambient-bg auth-stroke-icons flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
 
       <Sidebar
         role="MANAGEMENT"
@@ -285,9 +285,9 @@ export default function StudentRegistration() {
             />
 
             {/* Admission details */}
-            <section className="auth-glass-card auth-stroke-icons min-w-0 rounded-3xl border border-slate-700/80 bg-slate-900/70 p-6 sm:p-8 backdrop-blur-md">
-              <h2 className="mb-6 flex items-center gap-3 text-base font-bold text-white pb-3 border-b border-slate-700/70">
-                <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            <section className="auth-glass-card auth-stroke-icons min-w-0 rounded-3xl border border-slate-200/90 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/70 p-6 sm:p-8 backdrop-blur-md">
+              <h2 className="mb-6 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-200/80 dark:border-slate-700/70">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                   <GraduationCap size={18} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
                 </span>
                 3. Academic Class Section & Admission Record
@@ -307,8 +307,8 @@ export default function StudentRegistration() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1.5">
-                    Assigned Class Section <span className="text-rose-400">*</span>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
+                    Assigned Class Section <span className="text-rose-500 dark:text-rose-400">*</span>
                   </label>
                   <div className="auth-input-shimmer">
                     <select
@@ -316,7 +316,7 @@ export default function StudentRegistration() {
                       value={form.class_section}
                       onChange={handleChange}
                       required
-                      className="custom-select w-full max-w-full rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-100 truncate"
+                      className="custom-select w-full max-w-full rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 truncate"
                     >
                       <option value="">-- Choose Target Class Section --</option>
                       {classSections.map((cs) => (
@@ -331,11 +331,11 @@ export default function StudentRegistration() {
 
                 {/* Profile Picture */}
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                     Student ID Photograph (Optional)
                   </label>
-                  <div className="flex items-center gap-4 rounded-2xl border-2 border-dashed border-slate-700/80 bg-slate-950/50 p-4">
-                    <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                  <div className="flex items-center gap-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-950/50 p-4">
+                    <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
                       <ImagePlus size={22} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -345,7 +345,7 @@ export default function StudentRegistration() {
                         type="file"
                         accept="image/*"
                         onChange={handleChange}
-                        className="w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-emerald-500"
+                        className="w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-emerald-500"
                       />
                       <p className="mt-1 text-[11px] text-slate-400">
                         PNG, JPG or WEBP up to 5MB.

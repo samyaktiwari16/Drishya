@@ -138,12 +138,19 @@ export default function Login() {
       return [];
     }
   });
-  const [selectedRole, setSelectedRole] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [savePassword, setSavePassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => {
+    if (location.state?.timedOut) {
+      return "Your session timed out after 15 minutes of inactivity. Please sign in again.";
+    }
+    if (location.state?.authRequired) {
+      return "Please sign in with your credentials to continue.";
+    }
+    return "";
+  });
 
   // Forgot / Reset Password Modal State (lazily initialized from URL reset params if present)
   const initialUid = searchParams.get("uid") || "";
@@ -314,7 +321,6 @@ export default function Login() {
   };
 
   const handleRoleSelect = (roleItem, scrollToForm = false) => {
-    setSelectedRole(roleItem.role);
     setForm((prev) => ({
       ...prev,
       username: roleItem.user,
@@ -389,15 +395,6 @@ export default function Login() {
     },
     [navigate, rememberMe, savePassword, savedUsernames]
   );
-
-  // Surface timeout / auth-required messages
-  useEffect(() => {
-    if (location.state?.timedOut) {
-      setError("Your session timed out after 15 minutes of inactivity. Please sign in again.");
-    } else if (location.state?.authRequired) {
-      setError("Please sign in with your credentials to continue.");
-    }
-  }, [location.state?.timedOut, location.state?.authRequired]);
 
   const handleForgotRequest = async (e) => {
     e.preventDefault();
@@ -496,7 +493,7 @@ export default function Login() {
   return (
     <div
       ref={pageRef}
-      className="auth-ambient-bg auth-stroke-icons relative min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-white"
+      className="auth-ambient-bg auth-stroke-icons relative min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-white"
     >
       {/* Interactive Three.js 3D WebGL Background + Orbital Campus Core */}
       <ThreeLoginCanvas scrollProgressRef={scrollProgressRef} />
@@ -541,12 +538,12 @@ export default function Login() {
         <div className="gsap-fade-out w-full max-w-5xl grid lg:grid-cols-12 gap-8 items-center my-auto">
           {/* Left: Frosted Glass Sign In Card */}
           <div className="gsap-login-card lg:col-span-6 w-full max-w-md mx-auto">
-            <div className="auth-glass-card rounded-3xl border border-slate-700/80 bg-slate-900/70 p-7 sm:p-9 shadow-2xl shadow-slate-950/60 backdrop-blur-md">
+            <div className="auth-glass-card rounded-3xl border border-slate-200/90 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/70 p-7 sm:p-9 shadow-2xl shadow-slate-900/10 dark:shadow-slate-950/60 backdrop-blur-md">
               {/* Header */}
               <div className="mb-5">
-                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">
+                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                   <svg
-                    className="size-3.5 text-emerald-400"
+                    className="size-3.5 text-emerald-600 dark:text-emerald-400"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -560,10 +557,10 @@ export default function Login() {
                   </svg>
                   <span>Encrypted Campus Access</span>
                 </div>
-                <h1 className="text-3xl font-bold tracking-tight text-emerald-400">
+                <h1 className="text-3xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
                   Welcome back
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   Sign in to your institutional account
                 </p>
               </div>
@@ -573,7 +570,7 @@ export default function Login() {
 
                 {/* Username */}
                 <div>
-                  <label htmlFor="username" className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label htmlFor="username" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                     Username
                   </label>
                   <div className="auth-input-shimmer relative flex items-center">
@@ -593,7 +590,7 @@ export default function Login() {
                       onChange={handleChange}
                       required
                       autoComplete="username"
-                      className="auth-input-field w-full rounded-xl py-2.5 pl-10 pr-3 text-xs sm:text-sm text-white placeholder:text-slate-500"
+                      className="auth-input-field w-full rounded-xl py-2.5 pl-10 pr-3 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     />
                   </div>
                 </div>
@@ -601,7 +598,7 @@ export default function Login() {
                 {/* Password */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label htmlFor="password" className="text-xs font-medium text-slate-300">
+                    <label htmlFor="password" className="text-xs font-medium text-slate-700 dark:text-slate-300">
                       Password
                     </label>
                     <button
@@ -610,7 +607,7 @@ export default function Login() {
                         setForgotStep("request");
                         setForgotOpen(true);
                       }}
-                      className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
+                      className="text-xs text-emerald-600 hover:text-emerald-500 dark:text-emerald-400 dark:hover:text-emerald-300 transition-colors cursor-pointer"
                     >
                       Forgot password?
                     </button>
@@ -632,12 +629,12 @@ export default function Login() {
                       onChange={handleChange}
                       required
                       autoComplete="current-password"
-                      className="auth-input-field w-full rounded-xl py-2.5 pl-10 pr-10 text-xs sm:text-sm text-white placeholder:text-slate-500"
+                      className="auth-input-field w-full rounded-xl py-2.5 pl-10 pr-10 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 z-10 p-1 text-slate-400 hover:text-emerald-300 transition-colors cursor-pointer"
+                      className="absolute right-3 z-10 p-1 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-300 transition-colors cursor-pointer"
                       aria-label={showPassword ? "Hide password" : "Show password"}
                     >
                       {showPassword ? (
@@ -651,22 +648,22 @@ export default function Login() {
 
                 {/* Remember Me & Save Password */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                      className="size-3.5 rounded border-slate-700 bg-slate-800 text-emerald-600 focus:ring-0 accent-emerald-600"
+                      className="size-3.5 rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-emerald-600 focus:ring-0 accent-emerald-600"
                     />
                     <span>Remember session</span>
                   </label>
 
-                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={savePassword}
                       onChange={(e) => setSavePassword(e.target.checked)}
-                      className="size-3.5 rounded border-slate-700 bg-slate-800 text-emerald-600 focus:ring-0 accent-emerald-600"
+                      className="size-3.5 rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-emerald-600 focus:ring-0 accent-emerald-600"
                     />
                     <span>Save password</span>
                   </label>
@@ -674,8 +671,8 @@ export default function Login() {
 
                 {/* Error Banner */}
                 {error && (
-                  <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
-                    <AlertCircle size={15} className="shrink-0 text-rose-400" />
+                  <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+                    <AlertCircle size={15} className="shrink-0 text-rose-500 dark:text-rose-400" />
                     <span>{error}</span>
                   </div>
                 )}
@@ -698,10 +695,10 @@ export default function Login() {
               </form>
 
               {/* Bottom Public Links */}
-              <div className="mt-6 pt-5 border-t border-slate-800 text-center text-xs text-slate-400 sm:hidden flex justify-center gap-4">
-                <Link to="/timetable" className="hover:text-white">Timetable</Link>
+              <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400 sm:hidden flex justify-center gap-4">
+                <Link to="/timetable" className="hover:text-slate-900 dark:hover:text-white">Timetable</Link>
                 <span>•</span>
-                <Link to="/notifications" className="hover:text-white">Notices</Link>
+                <Link to="/notifications" className="hover:text-slate-900 dark:hover:text-white">Notices</Link>
               </div>
             </div>
           </div>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { UserRound, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 
 const inputClass =
-  "auth-input-field w-full min-w-0 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500";
+  "auth-input-field w-full min-w-0 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500";
 
 function Field({
   label,
@@ -17,10 +17,10 @@ function Field({
     <div className="min-w-0 space-y-1.5">
       <label
         htmlFor={name}
-        className="block text-xs font-bold text-slate-200"
+        className="block text-xs font-bold text-slate-700 dark:text-slate-200"
       >
         {label}
-        {required && <span className="ml-1 text-rose-400">*</span>}
+        {required && <span className="ml-1 text-rose-500 dark:text-rose-400">*</span>}
       </label>
 
       <div className="auth-input-shimmer">
@@ -58,9 +58,9 @@ export default function AccountDetails({
   const passwordsMismatch = pwd2 && pwd1 !== pwd2;
 
   return (
-    <section className="auth-glass-card auth-stroke-icons min-w-0 rounded-3xl border border-slate-700/80 bg-slate-900/70 p-6 sm:p-8 backdrop-blur-md">
-      <h2 className="mb-6 flex items-center gap-3 text-base font-bold text-white pb-3 border-b border-slate-700/70">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+    <section className="auth-glass-card auth-stroke-icons min-w-0 rounded-3xl border border-slate-200/90 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/70 p-6 sm:p-8 backdrop-blur-md">
+      <h2 className="mb-6 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-200/80 dark:border-slate-700/70">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
           <UserRound size={18} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
         </span>
         1. Authentication & System Credentials
@@ -83,10 +83,10 @@ export default function AccountDetails({
         <div className="min-w-0 space-y-1.5">
           <label
             htmlFor="email"
-            className="block text-xs font-bold text-slate-200"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-200"
           >
             Email
-            <span className="ml-1 text-rose-400">*</span>
+            <span className="ml-1 text-rose-500 dark:text-rose-400">*</span>
           </label>
           <div className="auth-input-shimmer">
             <input
@@ -125,10 +125,10 @@ export default function AccountDetails({
         <div className="min-w-0 space-y-1.5">
           <label
             htmlFor="password1"
-            className="block text-xs font-bold text-slate-200"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-200"
           >
             Password
-            <span className="ml-1 text-rose-400">*</span>
+            <span className="ml-1 text-rose-500 dark:text-rose-400">*</span>
           </label>
           <div className="auth-input-shimmer relative flex items-center">
             <input
@@ -162,10 +162,10 @@ export default function AccountDetails({
         <div className="min-w-0 space-y-1.5">
           <label
             htmlFor="password2"
-            className="block text-xs font-bold text-slate-200"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-200"
           >
             Confirm Password
-            <span className="ml-1 text-rose-400">*</span>
+            <span className="ml-1 text-rose-500 dark:text-rose-400">*</span>
           </label>
           <div className="auth-input-shimmer relative flex items-center">
             <input
