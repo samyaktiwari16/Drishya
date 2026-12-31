@@ -72,10 +72,10 @@ class BaseUserRegistrationSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         normalized = value.strip().lower()
-        allowed_domains = ("@drishya.edu", "@gmail.com")
+        allowed_domains = ("@drishya.edu")
         if not normalized.endswith(allowed_domains):
             raise serializers.ValidationError(
-                "Email must end with @drishya.edu or @gmail.com."
+                "Email must end with @drishya.edu"
             )
         if User.objects.filter(email__iexact=normalized).exists():
             raise serializers.ValidationError("A user with this email already exists.")
