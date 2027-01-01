@@ -79,6 +79,14 @@ export default function VideoMeetPage() {
 
   const handleJoinNow = async () => {
     try {
+      // Unlock browser audio autoplay inside the direct click gesture before async API calls
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        ctx.resume().catch(() => {}).finally(() => {
+          ctx.close().catch(() => {});
+        });
+      }
       const res = await meetingsApi.joinByCode(normalizedCode);
       setRoom(res.data.room);
       setParticipantsCount((res.data.participants || []).length);

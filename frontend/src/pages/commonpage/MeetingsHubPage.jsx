@@ -114,6 +114,16 @@ export default function MeetingsHubPage() {
     }
   };
 
+  const unlockBrowserAudio = () => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      ctx.resume().catch(() => {}).finally(() => {
+        ctx.close().catch(() => {});
+      });
+    }
+  };
+
   const handleJoinWithCode = async (e) => {
     e?.preventDefault();
     const cleaned = joinCode.trim().toUpperCase();
@@ -121,6 +131,7 @@ export default function MeetingsHubPage() {
       toast.error("Enter a valid generated class or meeting code.");
       return;
     }
+    unlockBrowserAudio();
     setJoining(true);
     try {
       const res = await meetingsApi.joinByCode(cleaned);
@@ -135,6 +146,7 @@ export default function MeetingsHubPage() {
   };
 
   const handleEnterRoom = async (room) => {
+    unlockBrowserAudio();
     try {
       const res = await meetingsApi.joinByCode(room.room_code);
       setCurrentUserId(res.data.current_user_id || null);

@@ -188,6 +188,7 @@ class LiveKitTokenView(APIView):
             "url": livekit_url,
             "room": room_name,
             "is_host": is_host,
+            "can_publish": can_publish,
         })
 
 
