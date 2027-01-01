@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { UserRound, Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { UserRound, Eye, EyeOff, ShieldCheck,CheckCircle2 } from "lucide-react";
 
 const inputClass =
   "auth-input-field w-full min-w-0 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500";
@@ -61,7 +61,7 @@ export default function AccountDetails({
     <section className="auth-glass-card auth-stroke-icons min-w-0 rounded-3xl border border-slate-200/90 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/70 p-6 sm:p-8 backdrop-blur-md">
       <h2 className="mb-6 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-200/80 dark:border-slate-700/70">
         <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-          <UserRound size={18} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+          <ShieldCheck size={18} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
         </span>
         1. Authentication & System Credentials
       </h2>

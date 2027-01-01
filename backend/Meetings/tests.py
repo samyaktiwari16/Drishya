@@ -286,3 +286,211 @@ class MeetingsAndEnforcementTestCase(TestCase):
             self.assertEqual(len(mail.outbox), 1)
             self.assertIn("Live Class Started: Geometry Workshop", mail.outbox[0].subject)
             self.assertIn("class_student@school.edu", mail.outbox[0].to)
+
+    def test_ice_servers_endpoint_and_turn_configuration(self):
+        from django.test import override_settings
+
+        self.client.force_authenticate(user=self.student_user)
+        res = self.client.get("/meetings/ice-servers/")
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.data["turn_configured"])
+        self.assertTrue(len(res.data["iceServers"]) >= 2)
+
+        with override_settings(
+            TURN_URLS="turn:relay.example.com:3478,turns:relay.example.com:443",
+            TURN_USERNAME="demo_user",
+            TURN_CREDENTIAL="demo_pass",
+        ):
+            res_turn = self.client.get("/meetings/ice-servers/")
+            self.assertEqual(res_turn.status_code, 200)
+            self.assertTrue(res_turn.data["turn_configured"])
+            turn_entry = res_turn.data["iceServers"][-1]
+            self.assertEqual(turn_entry["username"], "demo_user")
+            self.assertEqual(turn_entry["credential"], "demo_pass")
+
+    def test_rejoin_bumps_joined_at_and_sync_uses_high_throttle(self):
+        import time as pytime
+        from Meetings.views import RoomSyncView, MeetingSyncThrottle
+
+        self.assertEqual(RoomSyncView.throttle_classes, [MeetingSyncThrottle])
+
+        room = VideoRoom.objects.create(title="Rejoin Test", room_type="CLASS", host=self.teacher_user, status="LIVE")
+        self.client.force_authenticate(user=self.student_user)
+        j1 = self.client.post("/meetings/rooms/join/", {"room_code": room.room_code})
+        self.assertEqual(j1.status_code, 200)
+        t1 = j1.data["participants"][0]["joined_at"]
+
+        pytime.sleep(0.05)
+        j2 = self.client.post("/meetings/rooms/join/", {"room_code": room.room_code})
+        self.assertEqual(j2.status_code, 200)
+        t2 = j2.data["participants"][0]["joined_at"]
+        self.assertNotEqual(t1, t2)
+
+
+class LiveKitTokenEndpointTests(TestCase):
+    TEST_LK_SETTINGS = {
+        "LIVEKIT_URL": "wss://drishya-test.livekit.cloud",
+        "LIVEKIT_API_KEY": "APIkeyTest1234567890",
+        "LIVEKIT_API_SECRET": "SecretKeyTest1234567890SuperLongSecretValue",
+    }
+
+    def setUp(self):
+        self.client = APIClient()
+
+        self.principal = User.objects.create_user(
+            username="lk_prin", first_name="Priya", last_name="Sharma", password="Password123!", role="PRINCIPAL"
+        )
+        self.mgmt = User.objects.create_user(
+            username="lk_mgmt", first_name="Ravi", last_name="Verma", password="Password123!", role="MANAGEMENT"
+        )
+        self.teacher_user = User.objects.create_user(
+            username="lk_teach", first_name="Anita", last_name="Rao", password="Password123!", role="TEACHER"
+        )
+        self.class_a = ClassSection.objects.create(standard="10", section="A")
+        self.class_b = ClassSection.objects.create(standard="10", section="B")
+        self.subject = Subject.objects.create(name="Physics", code="PHY10")
+
+        self.student_a = User.objects.create_user(
+            username="lk_stud_a", first_name="Aarav", last_name="Patel", password="Password123!", role="STUDENT"
+        )
+        StudentProfile.objects.create(
+            user=self.student_a, admission_number="LKADM001", class_section=self.class_a
+        )
+        self.student_b = User.objects.create_user(
+            username="lk_stud_b", first_name="Diya", last_name="Nair", password="Password123!", role="STUDENT"
+        )
+        StudentProfile.objects.create(
+            user=self.student_b, admission_number="LKADM002", class_section=self.class_b
+        )
+        self.librarian = User.objects.create_user(
+            username="lk_lib", password="Password123!", role="LIBRARIAN"
+        )
+
+        self.class_room = VideoRoom.objects.create(
+            title="10-A Physics Live",
+            room_type=VideoRoom.TYPE_CLASS,
+            host=self.teacher_user,
+            class_section=self.class_a,
+            subject=self.subject,
+            status=VideoRoom.STATUS_LIVE,
+        )
+        self.staff_meeting = VideoRoom.objects.create(
+            title="Leadership Sync",
+            room_type=VideoRoom.TYPE_MEETING,
+            host=self.principal,
+            status=VideoRoom.STATUS_LIVE,
+        )
+
+    def test_unauthenticated_returns_401(self):
+        res = self.client.post("/meetings/token/", {"meeting_id": self.class_room.id}, format="json")
+        self.assertEqual(res.status_code, 401)
+
+    def test_missing_or_invalid_meeting_id_returns_400(self):
+        self.client.force_authenticate(user=self.teacher_user)
+        self.assertEqual(self.client.post("/meetings/token/", {}, format="json").status_code, 400)
+        self.assertEqual(
+            self.client.post("/meetings/token/", {"meeting_id": "abc"}, format="json").status_code, 400
+        )
+        self.assertEqual(
+            self.client.post("/meetings/token/", {"meeting_id": 0}, format="json").status_code, 400
+        )
+        self.assertEqual(
+            self.client.post("/meetings/token/", {"meeting_id": True}, format="json").status_code, 400
+        )
+
+    def test_unauthorized_users_return_403(self):
+        from django.test import override_settings
+
+        with override_settings(**self.TEST_LK_SETTINGS):
+            # Student in another class section cannot join 10-A class
+            self.client.force_authenticate(user=self.student_b)
+            self.assertEqual(
+                self.client.post("/meetings/token/", {"meeting_id": self.class_room.id}, format="json").status_code,
+                403,
+            )
+            # Student and Librarian cannot join Principal/Staff meeting
+            self.client.force_authenticate(user=self.student_a)
+            self.assertEqual(
+                self.client.post("/meetings/token/", {"meeting_id": self.staff_meeting.id}, format="json").status_code,
+                403,
+            )
+            self.client.force_authenticate(user=self.librarian)
+            self.assertEqual(
+                self.client.post("/meetings/token/", {"meeting_id": self.staff_meeting.id}, format="json").status_code,
+                403,
+            )
+
+    def test_authorized_host_and_student_receive_valid_decoded_jwt(self):
+        import jwt
+        from django.test import override_settings
+
+        with override_settings(**self.TEST_LK_SETTINGS):
+            # Host teacher tries spoofing user_id/role; server must ignore them
+            self.client.force_authenticate(user=self.teacher_user)
+            host_res = self.client.post(
+                "/meetings/token/",
+                {"meeting_id": self.class_room.id, "user_id": self.student_a.id, "role": "STUDENT"},
+                format="json",
+            )
+            self.assertEqual(host_res.status_code, 200)
+            self.assertEqual(host_res.data["url"], self.TEST_LK_SETTINGS["LIVEKIT_URL"])
+            self.assertEqual(host_res.data["room"], f"drishya-meeting-{self.class_room.id}")
+            self.assertTrue(host_res.data["is_host"])
+
+            host_payload = jwt.decode(
+                host_res.data["token"],
+                self.TEST_LK_SETTINGS["LIVEKIT_API_SECRET"],
+                algorithms=["HS256"],
+            )
+            self.assertEqual(host_payload["sub"], f"user-{self.teacher_user.id}")
+            self.assertEqual(host_payload["name"], "Anita Rao")
+            self.assertTrue(host_payload["video"]["roomJoin"])
+            self.assertEqual(host_payload["video"]["room"], f"drishya-meeting-{self.class_room.id}")
+            self.assertTrue(host_payload["video"]["roomAdmin"])
+            self.assertTrue(host_payload["video"]["canSubscribe"])
+            self.assertTrue(host_payload["video"]["canPublish"])
+            self.assertTrue(host_payload["video"]["canPublishData"])
+            # 2-hour TTL (allow minor clock skew)
+            ttl = host_payload["exp"] - host_payload["nbf"]
+            self.assertGreaterEqual(ttl, 7190)
+            self.assertLessEqual(ttl, 7210)
+
+            # Student enrolled in 10-A tries spoofing host role; server must grant roomAdmin=False
+            self.client.force_authenticate(user=self.student_a)
+            stud_res = self.client.post(
+                "/meetings/token/",
+                {"meeting_id": self.class_room.id, "role": "PRINCIPAL", "is_host": True},
+                format="json",
+            )
+            self.assertEqual(stud_res.status_code, 200)
+            self.assertFalse(stud_res.data["is_host"])
+
+            stud_payload = jwt.decode(
+                stud_res.data["token"],
+                self.TEST_LK_SETTINGS["LIVEKIT_API_SECRET"],
+                algorithms=["HS256"],
+            )
+            self.assertEqual(stud_payload["sub"], f"user-{self.student_a.id}")
+            self.assertEqual(stud_payload["name"], "Aarav Patel")
+            self.assertFalse(stud_payload["video"].get("roomAdmin", False))
+            self.assertTrue(stud_payload["video"]["canSubscribe"])
+            self.assertTrue(stud_payload["video"]["canPublish"])
+            self.assertTrue(stud_payload["video"]["canPublishData"])
+
+            # Management user joining staff meeting gets is_host=True / roomAdmin=True
+            self.client.force_authenticate(user=self.mgmt)
+            mgmt_res = self.client.post(
+                "/meetings/token/",
+                {"meeting_id": self.staff_meeting.id},
+                format="json",
+            )
+            self.assertEqual(mgmt_res.status_code, 200)
+            self.assertTrue(mgmt_res.data["is_host"])
+
+    def test_missing_livekit_env_returns_503(self):
+        from django.test import override_settings
+
+        with override_settings(LIVEKIT_URL="", LIVEKIT_API_KEY="", LIVEKIT_API_SECRET=""):
+            self.client.force_authenticate(user=self.teacher_user)
+            res = self.client.post("/meetings/token/", {"meeting_id": self.class_room.id}, format="json")
+            self.assertEqual(res.status_code, 503)

@@ -18,11 +18,14 @@ import {
   Radio,
   ArrowRight,
   Lock,
+  ArrowLeft,
+  Power,
 } from "lucide-react";
 import { toast } from "sonner";
 import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import DashboardFooter from "../../components/DashboardFooter";
+import DrishyaMeetingRoom from "../../components/DrishyaMeetingRoom";
 import { Card, LoadingSpinner } from "../../components/UIComponents";
 import { useLenisGsap } from "../../effect/useLenisGsap";
 import meetingsApi from "../../services/meetingsApi";
@@ -52,6 +55,8 @@ export default function MeetingsHubPage() {
   const [joining, setJoining] = useState(false);
   const [copiedCode, setCopiedCode] = useState("");
   const [filterTab, setFilterTab] = useState("active"); // "active" | "all" | "ended"
+  const [activeRoom, setActiveRoom] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState(null);
 
   // Create Modal
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -120,7 +125,8 @@ export default function MeetingsHubPage() {
     try {
       const res = await meetingsApi.joinByCode(cleaned);
       toast.success(`Joining "${res.data.room.title}"...`);
-      navigate(`/meet/${encodeURIComponent(res.data.room.room_code)}`);
+      setCurrentUserId(res.data.current_user_id || null);
+      setActiveRoom(res.data.room);
     } catch (err) {
       toast.error(err.response?.data?.detail || "Could not join room with that code.");
     } finally {
@@ -130,10 +136,32 @@ export default function MeetingsHubPage() {
 
   const handleEnterRoom = async (room) => {
     try {
-      await meetingsApi.joinByCode(room.room_code);
-      navigate(`/meet/${encodeURIComponent(room.room_code)}`);
+      const res = await meetingsApi.joinByCode(room.room_code);
+      setCurrentUserId(res.data.current_user_id || null);
+      setActiveRoom(res.data.room || room);
     } catch (err) {
       toast.error(err.response?.data?.detail || "Unable to enter room.");
+    }
+  };
+
+  const handleExitActiveRoom = useCallback(async () => {
+    const leavingCode = activeRoom?.room_code;
+    setActiveRoom(null);
+    if (leavingCode) {
+      meetingsApi.leaveRoom(leavingCode).catch(() => {});
+    }
+    await loadData();
+  }, [activeRoom, loadData]);
+
+  const handleEndActiveRoom = async () => {
+    if (!activeRoom?.room_code) return;
+    try {
+      await meetingsApi.endRoom(activeRoom.room_code);
+      toast.success("Meeting ended for all participants.");
+      setActiveRoom(null);
+      await loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Only the host can end this meeting.");
     }
   };
 
@@ -170,7 +198,7 @@ export default function MeetingsHubPage() {
       });
       await loadData();
       if (created.status === "LIVE") {
-        navigate(`/meet/${encodeURIComponent(created.room_code)}`);
+        setActiveRoom(created);
       }
     } catch (err) {
       toast.error(err.response?.data?.detail || "Failed to create room.");
@@ -238,6 +266,67 @@ export default function MeetingsHubPage() {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+          {activeRoom ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={handleExitActiveRoom}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500 transition-colors cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Back</span>
+                  </button>
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
+                      {activeRoom.title}
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      Host: {activeRoom.host_name || "Host"} • LiveKit Cloud Room
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCode(activeRoom.room_code)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400 hover:border-emerald-500 transition-colors cursor-pointer"
+                  >
+                    <span>{activeRoom.room_code}</span>
+                    {copiedCode === activeRoom.room_code ? <Check size={13} /> : <Copy size={13} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/meet/${encodeURIComponent(activeRoom.room_code)}`)}
+                    className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-emerald-500 transition-colors cursor-pointer"
+                    title="Open Fullscreen Meeting Route"
+                  >
+                    <span>Fullscreen</span>
+                  </button>
+                  {activeRoom.host_id && currentUserId && activeRoom.host_id === currentUserId && (
+                    <button
+                      type="button"
+                      onClick={handleEndActiveRoom}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-xs font-bold text-white transition-colors cursor-pointer"
+                    >
+                      <Power size={13} />
+                      <span>End for All</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <DrishyaMeetingRoom
+                meetingId={activeRoom.id}
+                roomTitle={activeRoom.title}
+                onDisconnected={handleExitActiveRoom}
+                onBack={handleExitActiveRoom}
+              />
+            </div>
+          ) : (
+          <>
           {/* Google Meet Style Hero & Join by Code Bar */}
           <div className="gsap-fade-out relative overflow-hidden rounded-3xl bg-linear-to-r from-slate-900 via-emerald-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-slate-800">
             <div data-speed="-25" className="gsap-parallax absolute right-0 top-0 -mt-10 -mr-10 size-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
@@ -473,7 +562,7 @@ export default function MeetingsHubPage() {
                           className="w-full flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-emerald-600 to-teal-600 py-2.5 text-xs font-bold text-white shadow-sm hover:from-emerald-500 hover:to-teal-500 transition-all cursor-pointer"
                         >
                           <Video size={14} />
-                          <span>{isLive ? "Join Video Room" : "Launch / Join Room"}</span>
+                          <span>{isLive ? "Join Meeting" : "Launch / Join Meeting"}</span>
                           <ArrowRight size={13} />
                         </button>
                       ) : (
@@ -486,6 +575,8 @@ export default function MeetingsHubPage() {
                 );
               })}
             </div>
+          )}
+          </>
           )}
         </main>
         <DashboardFooter role={userRole} />

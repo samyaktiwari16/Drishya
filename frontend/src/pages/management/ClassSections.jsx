@@ -832,22 +832,6 @@ export default function ClassSectionsPage() {
         {/* ========================================================================= */}
         {activeTab === "faculty-subjects" && (
           <div className="space-y-5">
-            {/* Rule Explanatory Banner */}
-            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/40 p-4 text-emerald-950 dark:text-emerald-100 shadow-xs">
-              <Sparkles size={20} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <div>
-                <p className="font-bold text-sm text-emerald-950 dark:text-emerald-100">
-                  Faculty Teaching Qualifications & Subject Assignment
-                </p>
-                <p className="mt-0.5 text-xs text-emerald-800 dark:text-emerald-200/90 leading-relaxed">
-                  Management staff assigns subjects to teachers here. Under school policy,{" "}
-                  <strong>teachers can teach only assigned subjects in any class section</strong>. Once
-                  subjects are assigned to a teacher, they can be scheduled for those subjects across all class
-                  sections.
-                </p>
-              </div>
-            </div>
-
             {/* Search & Actions Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
               <div className="relative flex-1 max-w-md">
@@ -998,21 +982,6 @@ export default function ClassSectionsPage() {
         {/* ========================================================================= */}
         {activeTab === "allocations" && (
           <div className="space-y-5">
-            {/* Rule Enforcement Notice */}
-            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/40 p-4 text-emerald-950 dark:text-emerald-100 shadow-xs">
-              <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <div>
-                <p className="font-bold text-sm">
-                  Active Rule: Teachers can teach only assigned subjects in any class section
-                </p>
-                <p className="mt-0.5 text-xs text-emerald-800 dark:text-emerald-200/90 leading-relaxed">
-                  When assigning a subject teacher to this section, our governance engine filters teachers
-                  strictly by their assigned subjects. You cannot assign a teacher to teach a subject they are not
-                  assigned to.
-                </p>
-              </div>
-            </div>
-
             {/* Class Section Selector & Allocate Button */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs">
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">

@@ -22,6 +22,7 @@ import api from "../../services/api";
 import Sidebar from "../../components/Sidebar";
 import DashboardHeader from "../../components/DashboardHeader";
 import { LoadingSpinner } from "../../components/UIComponents";
+import Background3D from "../../components/BannerBg";
 
 
 export default function AllTeachersPage() {
@@ -205,9 +206,6 @@ export default function AllTeachersPage() {
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                 Full Teachers & Educators Directory
               </h1>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Comprehensive profile overview of all institutional teaching faculty members. Inspect employee IDs, academic qualifications, teaching experience, assigned subjects, and class teacher designations.
-              </p>
             </div>
           </motion.div>
 

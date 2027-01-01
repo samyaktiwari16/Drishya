@@ -14,6 +14,7 @@
 [![Vite](https://img.shields.io/badge/Vite-8.3.0-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4.3.3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Three.js](https://img.shields.io/badge/Three.js-0.187.0-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
+[![LiveKit](https://img.shields.io/badge/LiveKit-Cloud_WebRTC-00E5A3?style=for-the-badge&logo=livekit&logoColor=black)](https://livekit.io/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
@@ -30,7 +31,7 @@
 - **Institutional Governance**: Hierarchical access control separating **Principal**, **Management (`HEAD` & `STAFF`)**, **Teacher**, **Student**, **Librarian**, and private **Django Admin Superuser** accounts.
 - **Optimization & Automation**: 6-stage **AI-Guided Hyper-Heuristic Timetable Generator** (Gemini Requirement Interpreter + AI Heuristic Selector + Google OR-Tools **CP-SAT** / Hybrid CSP + AI Timetable Evaluator) and **template-first + LLM-polished** report-card remark generator.
 
-- **Assessments & Learning**: 8-type online examination engine with auto-grading and timer auto-submit, due-date-locked assignments, dual-mode attendance, library workflows, and live **WebRTC** classes & leadership meetings.
+- **Assessments & Learning**: 8-type online examination engine with auto-grading and timer auto-submit, due-date-locked assignments, dual-mode attendance, library workflows, and **LiveKit Cloud WebRTC** audio/video classes, screen sharing & leadership meetings.
 
 - **Security & Performance**: JWT auto-refresh, 15-minute inactivity auto-logout with protected routing, role-based API throttling, Redis caching, asynchronous Celery email alerts, and PostgreSQL + Docker Compose orchestration.
 
@@ -95,7 +96,7 @@ Wrapped cleanly around OR-Tools **CP-SAT** (6-stage pipeline with deterministic 
 
 - **Library Lifecycle (`Library/`)**: Book inventory, reservations, borrowing limits, automatic overdue fines (`fine_per_day`, `max_fine`), and read-only stock dashboards for leadership.
 
-- **Live WebRTC Classes & Meetings (`Meetings/`)**: Room-code sessions (`CLS-XXX-XXX` for classes, `MTG-XXX-XXX` for leadership meetings) with audio/camera controls, participant state sync, and Celery student email invites when a class goes live.
+- **LiveKit Cloud Video Classes & Meetings (`Meetings/`)**: Room-code sessions (`CLS-XXX-XXX` for classes, `MTG-XXX-XXX` for leadership meetings) powered by **LiveKit Cloud** (`POST /meetings/token/`, reusable `DrishyaMeetingRoom.jsx` with `<LiveKitRoom>` + `<VideoConference />`, 2-hour TTL JWTs, server-derived identity and `room_admin` host grants for `PRINCIPAL`/`MANAGEMENT`/`TEACHER`, DB-backed `ClassSection` membership checks, screen sharing, optional `is_lecture_mode` support, and Celery email invites when a class goes live). Also keeps `GET /meetings/ice-servers/` (STUN + optional TURN relay env vars) and dedicated `MeetingSyncThrottle` (`6000/hour`) for legacy sync endpoints.
 
 ### 5. Interactive UI & 3D Experience
 
@@ -103,7 +104,7 @@ Wrapped cleanly around OR-Tools **CP-SAT** (6-stage pipeline with deterministic 
 
 - **Three.js & GSAP 3D Scenes**: Custom WebGL Login backdrop (`ThreeLoginCanvas.jsx`, with graceful `try/catch` fallback when WebGL is unavailable) and pointer-reactive 3D school campus Logout scene (`ThreeSchoolLogoutCanvas.jsx`).
 
-- **Smooth Motion Choreography & Error Boundary**: **Lenis** smooth scrolling paired with **GSAP** `ScrollTrigger` effects (`useLenisGsap.js`), zoomable **Notice Hub**, animated dropdown selectors, dark/light theming (`ThemeContext.jsx`), a sticky responsive **sidebar green-dot scroll progress indicator** (`Sidebar.jsx`), and a top-level React `ErrorBoundary.jsx` for resilient recovery.
+- **Smooth Motion Choreography, Mobile UX & Error Boundary**: **Lenis** smooth scrolling paired with **GSAP** `ScrollTrigger` effects (`useLenisGsap.js`), zoomable **Notice Hub**, mobile-safe animated dropdowns (`GlobalAnimatedSelects.jsx` skips soft-keyboard auto-focus on touch devices and repositions on `visualViewport` resize; responsive `Dropdown.jsx` role stacking), phone-only slide-up subject assignment sheets in `SubjectsManagementPage.jsx` & `ManagementDashboard.jsx`, dark/light theming (`ThemeContext.jsx`), a sticky responsive **sidebar green-dot scroll progress indicator** (`Sidebar.jsx`), and a top-level React `ErrorBoundary.jsx` for resilient recovery.
 
 ---
 
@@ -125,6 +126,7 @@ Wrapped cleanly around OR-Tools **CP-SAT** (6-stage pipeline with deterministic 
 | ![OpenAI](https://img.shields.io/badge/OpenAI_API-Remark_Polish-412991?style=flat-square&logo=openai&logoColor=white) | **OpenAI-compatible LLM** | Optional report-card remark polishing |
 | ![Pandas](https://img.shields.io/badge/Pandas_%26_NumPy-3.1.2_%2F_2.5.5-150458?style=flat-square&logo=pandas&logoColor=white) | **Pandas `3.1.2` / NumPy `2.5.5` / Pillow `13.0.0`** | Analytics processing, media/image handling & exports |
 | ![Gunicorn](https://img.shields.io/badge/Gunicorn-WSGI_Server-499848?style=flat-square&logo=gunicorn&logoColor=white) | **Gunicorn & `django-cors-headers` `4.9.0`** | Production WSGI server & CORS handling |
+| ![LiveKit](https://img.shields.io/badge/LiveKit-livekit--api_2.1.0-00E5A3?style=flat-square&logo=webrtc&logoColor=black) | **`livekit-api` `2.1.0`** | Server-side 2-hour TTL LiveKit JWT token minting & room grants |
 
 ### Frontend, 3D & Infrastructure
 
@@ -139,6 +141,7 @@ Wrapped cleanly around OR-Tools **CP-SAT** (6-stage pipeline with deterministic 
 | ![GSAP](https://img.shields.io/badge/GSAP-3.15.1-88CE02?style=flat-square&logo=greensock&logoColor=white) | **GSAP `3.15.1` & Lenis `1.3.30`** | ScrollTrigger choreography, parallax & smooth scrolling |
 | ![Framer Motion](https://img.shields.io/badge/Framer_Motion-14.5.0-0055FF?style=flat-square&logo=framer&logoColor=white) | **Framer Motion `14.5.0`** | Animated modals, notice cards & dropdown transitions |
 | ![Lucide](https://img.shields.io/badge/Lucide_Icons_%26_Sonner-1.55.0_%2F_2.0.8-F56565?style=flat-square&logo=lucide&logoColor=white) | **Lucide React `1.55.0` / Sonner `2.0.8`** | Iconography, non-blocking toasts & delete confirmations |
+| ![LiveKit](https://img.shields.io/badge/LiveKit_Cloud-WebRTC_React-00E5A3?style=flat-square&logo=webrtc&logoColor=black) | **`livekit-client` / `@livekit/components-react` / `@livekit/components-styles`** | LiveKit Cloud audio/video rooms, screen sharing & adaptive conferencing UI |
 | ![Docker](https://img.shields.io/badge/Docker_%26_Nginx-Compose_%2F_1.27-2496ED?style=flat-square&logo=docker&logoColor=white) | **Docker Compose & Nginx `1.27-alpine`** | 5-container stack (`postgres`, `redis`, `backend`, `celery`, `frontend`) |
 
 ---
@@ -234,10 +237,10 @@ Drishya/ (sms2/)
 │   │   └── remarks_engine.py            # Template-first + LLM-polished report-card remark generator
 │   ├── Attendance/                      # Daily & Every-Period modes, Check-in codes, Corrections, Exports
 │   ├── Library/                         # Books catalog, Issue/Return, Fines, Reservations, LibraryPolicy
-│   └── Meetings/                        # Live VideoRoom (CLS/MTG room codes) & RoomParticipant WebRTC relay
+│   └── Meetings/                        # Live VideoRoom (CLS/MTG codes), LiveKit token API (/meetings/token/) & ICE config
 └── frontend/
     ├── .dockerignore
-    ├── .env.example                     # VITE_API_BASE_URL template for Vercel / local dev
+    ├── .env.example                     # VITE_API_BASE_URL & optional VITE_LIVEKIT_URL template for Vercel / local dev
     ├── Dockerfile                       # Multi-stage Node 22 build + Nginx 1.27 SPA container
     ├── nginx.conf                       # React Router SPA fallback & static asset caching
     ├── vercel.json                      # Vercel SPA rewrite & /assets/* cache config (if Root Dir = frontend)
@@ -265,7 +268,7 @@ Drishya/ (sms2/)
         │   ├── meetingsApi.js
         │   └── noticesApi.js            # Per-user read notice state & in-flight deduplication
         ├── commonform/                  # Multi-step registration form components
-        ├── components/                  # Sidebar (scroll progress dot), DashboardHeader, ErrorBoundary, SessionSecurityGuard, 3D Canvases, Modals
+        ├── components/                  # DrishyaMeetingRoom (LiveKit), Sidebar (scroll progress dot), DashboardHeader, Dropdown, GlobalAnimatedSelects, ErrorBoundary, SessionSecurityGuard, 3D Canvases, Modals
         └── pages/
             ├── commonpage/              # Login, Logout, Profile, Notice, TimeTable, MeetingsHub, VideoMeet
             ├── principal/               # PrincipalDashboard, PrincipalAttendancePage
@@ -440,6 +443,16 @@ OPENAI_API_KEY=your-openai-api-key
 OPENAI_TIMETABLE_MODEL=gpt-4o-mini
 OPENAI_REMARKS_MODEL=gpt-4o-mini
 
+# Optional LiveKit Cloud WebRTC (Render backend env vars — NEVER expose key/secret to frontend)
+LIVEKIT_URL=wss://your-project.livekit.cloud
+LIVEKIT_API_KEY=your-livekit-api-key
+LIVEKIT_API_SECRET=your-livekit-api-secret
+
+# Optional WebRTC TURN Relay (for legacy STUN/TURN peer calls across strict NATs / mobile data)
+TURN_URLS=
+TURN_USERNAME=
+TURN_CREDENTIAL=
+
 # Optional Static/Media CDN Prefix
 CDN_URL=
 ```
@@ -486,7 +499,7 @@ All backend routes are mounted in `backend/Drishya/urls.py`:
 | `/examinations/` & `/tests/` | `Examinations` | Online tests, 8 question types, submissions, auto/manual grading & report-card remarks |
 | `/attendance/` | `Attendance` | Daily & period-wise sessions, check-in codes, corrections & analytics |
 | `/library/` | `Library` | Book catalog, issue/return, reservations, fines & policies |
-| `/meetings/` | `Meetings` | Video rooms (`CLASS` / `MEETING`), room codes & WebRTC signaling |
+| `/meetings/` | `Meetings` | Video rooms (`CLASS` / `MEETING`), room codes, LiveKit token endpoint (`POST /meetings/token/`), & ICE server config (`GET /meetings/ice-servers/`) |
 
 > [!TIP]
 > Run `python backend/list_urls.py` to print every registered endpoint path in the terminal.

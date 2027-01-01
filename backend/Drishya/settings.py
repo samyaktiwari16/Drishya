@@ -237,6 +237,7 @@ REST_FRAMEWORK = {
         "librarian": "500/hour",
         "management": "1000/hour",
         "principal": "2000/hour",
+        "meeting_sync": "6000/hour",
     },
 }
 
@@ -312,6 +313,16 @@ else:
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Drishya Support <noreply@drishya.local>")
 PASSWORD_RESET_TIMEOUT = 600  # 10 minutes
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+
+# Optional TURN Relay Server Configuration for reliable WebRTC across strict NATs / mobile hotspots
+TURN_URLS = os.environ.get("TURN_URLS", "").strip()
+TURN_USERNAME = os.environ.get("TURN_USERNAME", "").strip()
+TURN_CREDENTIAL = os.environ.get("TURN_CREDENTIAL", "").strip()
+
+# LiveKit Cloud WebRTC Configuration (never hardcode keys or fall back to fake defaults)
+LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "").strip()
+LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "").strip()
+LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "").strip()
 
 _env_cors = [
     origin.strip().rstrip("/")

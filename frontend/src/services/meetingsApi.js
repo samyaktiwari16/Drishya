@@ -3,6 +3,7 @@ import api from "./api";
 const BASE = "/meetings";
 
 export const meetingsApi = {
+  getLiveKitToken: (meetingId) => api.post(`${BASE}/token/`, { meeting_id: meetingId }),
   getIceServers: () => api.get(`${BASE}/ice-servers/`),
   getOptions: () => api.get(`${BASE}/options/`),
   getRooms: (params = {}) => api.get(`${BASE}/rooms/`, { params }),

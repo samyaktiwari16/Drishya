@@ -771,10 +771,6 @@ export default function ManagementDashboard() {
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-5">
                 <div className="space-y-1.5 max-w-xl">
-                  <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-semibold text-emerald-300 border border-emerald-400/20">
-                    <ShieldCheck size={13} />
-                    Institutional Governance & Leadership
-                  </div>
                   <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex flex-wrap items-center gap-2">
                     <span>Welcome Back, {storedUsername}</span>
                     <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
@@ -978,13 +974,6 @@ export default function ManagementDashboard() {
                     <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
                       Institutional Hierarchy & Personnel Governance
                     </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {isPrincipal
-                        ? "Executive jurisdictional control over Department Heads and Enrolled Students. Direct faculty supervision is delegated to Management Staff."
-                        : isHeadManagement
-                        ? "Operational administrative authority over Management Staff and Enrolled Students."
-                        : "Direct administrative supervision over Teaching Faculty, Librarians, and Enrolled Students."}
-                    </p>
                   </div>
                 </div>
               </div>
@@ -1443,9 +1432,6 @@ export default function ManagementDashboard() {
                     Faculty Subject Assignment & Class Section Allocation Hub
                   </h2>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Assign subjects to teachers and configure which teacher teaches which subject in each class section.
-                </p>
               </div>
 
               {/* Tab Selector */}
@@ -1826,9 +1812,6 @@ export default function ManagementDashboard() {
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                     Campus Circulars & Official Notices
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Broadcasted notices to faculty, students, and institutional bodies.
-                  </p>
                 </div>
               </div>
               <Link

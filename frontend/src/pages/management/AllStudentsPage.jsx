@@ -334,9 +334,6 @@ export default function AllStudentsPage() {
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                   Student Directory by Class Section
                 </h1>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Click on any class section to expand or collapse its student roster. View admission numbers, assigned class teachers, guardian contact numbers, and student active status.
-                </p>
               </div>
 
               <div className="flex items-center gap-3 shrink-0">
@@ -451,10 +448,6 @@ export default function AllStudentsPage() {
                                 {group.classTeacherName}
                               </strong>
                             </span>
-                            <span>•</span>
-                            <span>Standard: Grade {group.classInfo.standard}</span>
-                            <span>•</span>
-                            <span>Section: {group.classInfo.section}</span>
                           </div>
                         </div>
                       </div>

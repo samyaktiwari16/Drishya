@@ -112,12 +112,12 @@ export default function Dropdown({
     <div className={`relative w-full min-w-0 max-w-full ${className}`} ref={dropdownRef}>
       {/* Label */}
       {label && (
-        <label className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
-          <span className="truncate">
+        <label className="mb-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+          <span className="leading-snug">
             {label} {required && <span className="text-rose-500">*</span>}
           </span>
           {hint && (
-            <span className="text-[11px] font-normal text-slate-400 truncate">
+            <span className="text-[11px] font-normal text-slate-400 leading-snug sm:text-right sm:truncate">
               {hint}
             </span>
           )}
@@ -141,20 +141,21 @@ export default function Dropdown({
             : "border-[#6ee7b7] dark:border-emerald-700/60 bg-[#f0fdf4] dark:bg-emerald-950/30 text-[#064e3b] dark:text-emerald-100 hover:border-emerald-500 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/50"
         }`}
       >
-        <div className="flex-1 min-w-0 overflow-hidden truncate">
+        <div className="flex-1 min-w-0">
           {selectedOption ? (
-            <div className="flex items-center gap-2 truncate">
-              <span className="font-semibold text-[#064e3b] dark:text-emerald-100 truncate">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0">
+              <span className="font-semibold text-[#064e3b] dark:text-emerald-100 whitespace-normal sm:truncate leading-snug">
                 {selectedOption.label}
               </span>
               {selectedOption.sublabel && (
-                <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 truncate">
-                  • {selectedOption.sublabel}
+                <span className="text-[11px] font-medium text-emerald-700/90 dark:text-emerald-400 whitespace-normal line-clamp-2 sm:truncate leading-snug mt-0.5 sm:mt-0">
+                  <span className="hidden sm:inline">• </span>
+                  {selectedOption.sublabel}
                 </span>
               )}
             </div>
           ) : (
-            <span className="text-emerald-700/70 dark:text-emerald-400/60 truncate">
+            <span className="text-emerald-700/70 dark:text-emerald-400/60 block truncate">
               {placeholder}
             </span>
           )}
@@ -210,7 +211,7 @@ export default function Dropdown({
           {/* Options List */}
           <div
             role="listbox"
-            className="max-h-56 min-w-0 w-full overflow-y-auto overflow-x-hidden p-1 space-y-1"
+            className="max-h-64 sm:max-h-56 min-w-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain p-1 space-y-1"
           >
             {filteredOptions.length === 0 ? (
               <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -228,7 +229,7 @@ export default function Dropdown({
                     disabled={opt.disabled}
                     onClick={() => handleSelect(opt.value)}
                     style={{ "--dropdown-item-delay": `${Math.min(idx * 24, 240)}ms` }}
-                    className={`dropdown-item-reveal group flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs sm:text-sm transition-all overflow-hidden ${
+                    className={`dropdown-item-reveal touch-manipulation group flex w-full min-w-0 max-w-full items-start sm:items-center justify-between gap-2 rounded-xl px-3 py-2.5 sm:py-2 text-left text-xs sm:text-sm transition-all ${
                       isSelected
                         ? "bg-emerald-600 text-white font-semibold shadow-xs"
                         : opt.disabled
@@ -236,11 +237,24 @@ export default function Dropdown({
                         : "text-emerald-950 dark:text-emerald-100 hover:bg-emerald-100/90 dark:hover:bg-emerald-950/70 hover:text-emerald-900 dark:hover:text-emerald-300"
                     }`}
                   >
-                    <div className="flex-1 min-w-0 overflow-hidden truncate">
-                      <div className="truncate font-medium">{opt.label}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium leading-snug break-words">{opt.label}</span>
+                        {opt.badge && (
+                          <span
+                            className={`sm:hidden rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                              isSelected
+                                ? "bg-emerald-700 text-white"
+                                : "bg-emerald-200/70 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800"
+                            }`}
+                          >
+                            {opt.badge}
+                          </span>
+                        )}
+                      </div>
                       {opt.sublabel && (
                         <div
-                          className={`text-[11px] truncate mt-0.5 ${
+                          className={`text-[11px] leading-snug break-words mt-0.5 ${
                             isSelected
                               ? "text-emerald-100"
                               : "text-emerald-700/80 dark:text-emerald-400/80"
@@ -251,10 +265,10 @@ export default function Dropdown({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0 pt-0.5 sm:pt-0">
                       {opt.badge && (
                         <span
-                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold truncate ${
+                          className={`hidden sm:inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
                             isSelected
                               ? "bg-emerald-700 text-white"
                               : "bg-emerald-200/70 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800"

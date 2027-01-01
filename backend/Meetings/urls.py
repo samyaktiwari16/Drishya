@@ -1,5 +1,7 @@
 from django.urls import path
 from .views import (
+    IceServersView,
+    LiveKitTokenView,
     MeetingOptionsView,
     VideoRoomListCreateView,
     JoinRoomByCodeView,
@@ -11,6 +13,8 @@ from .views import (
 )
 
 urlpatterns = [
+    path("token/", LiveKitTokenView.as_view(), name="meetings-livekit-token"),
+    path("ice-servers/", IceServersView.as_view(), name="meetings-ice-servers"),
     path("options/", MeetingOptionsView.as_view(), name="meetings-options"),
     path("rooms/", VideoRoomListCreateView.as_view(), name="meetings-room-list-create"),
     path("rooms/join/", JoinRoomByCodeView.as_view(), name="meetings-room-join"),

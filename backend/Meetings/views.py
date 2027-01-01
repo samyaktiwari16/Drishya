@@ -7,7 +7,9 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
+from livekit import api as livekit_api
 
 from Management.models import ClassSection, Subject
 from Student.models import StudentProfile
@@ -42,6 +44,183 @@ def _latest_signal_id(room):
 def _clear_user_signals(room, user):
     """Delete stale signaling records involving `user` so rejoins negotiate fresh ICE/SDP."""
     room.signals.filter(Q(sender=user) | Q(recipient=user)).delete()
+
+
+class MeetingSyncThrottle(UserRateThrottle):
+    """Dedicated high-ceiling throttle so active WebRTC calls never hit 429 mid-call."""
+    scope = "meeting_sync"
+    rate = "6000/hour"
+
+
+HOST_ROLES = {"PRINCIPAL", "MANAGEMENT", "TEACHER"}
+
+
+def _user_can_join_livekit_room(user, room):
+    """
+    Strict DB-backed authorization for minting LiveKit room tokens:
+    - MEETING: Principal, Management, and Teachers only.
+    - CLASS: Host teacher, Teachers, Principal, and Students enrolled in the
+      room's class_section (when class_section is set; open to any active student otherwise).
+    """
+    role = (user.role or "").upper()
+    if room.room_type == VideoRoom.TYPE_MEETING:
+        return role in ("PRINCIPAL", "MANAGEMENT", "TEACHER")
+    if room.room_type == VideoRoom.TYPE_CLASS:
+        if room.host_id == user.id or role in ("TEACHER", "PRINCIPAL"):
+            return True
+        if role == "STUDENT":
+            if room.class_section_id is None:
+                return True
+            student = getattr(user, "student_profile", None)
+            return bool(
+                student
+                and student.is_active
+                and student.class_section_id == room.class_section_id
+            )
+    return False
+
+
+class LiveKitTokenView(APIView):
+    """
+    POST /meetings/token/
+    Body: { "meeting_id": <VideoRoom.id> }
+    Mints a 2-hour TTL LiveKit Cloud access token for an authorized user.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        raw_meeting_id = request.data.get("meeting_id")
+        if raw_meeting_id in (None, ""):
+            return Response(
+                {"detail": "meeting_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            meeting_id = int(raw_meeting_id)
+            if meeting_id <= 0 or isinstance(raw_meeting_id, bool):
+                raise ValueError("Invalid meeting_id")
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "meeting_id must be a valid positive integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        room = (
+            VideoRoom.objects.select_related("host", "class_section", "subject")
+            .filter(pk=meeting_id)
+            .first()
+        )
+        if not room:
+            return Response(
+                {"detail": "Meeting not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if room.status == VideoRoom.STATUS_ENDED:
+            return Response(
+                {"detail": "This class or meeting has already ended."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = request.user
+        if not _user_can_join_livekit_room(user, room):
+            if room.room_type == VideoRoom.TYPE_MEETING:
+                return Response(
+                    {"detail": "Only Principal, Management, and Teachers are permitted in Leadership Meetings."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            return Response(
+                {"detail": "You do not have permission to join this meeting."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        livekit_url = (getattr(settings, "LIVEKIT_URL", "") or "").strip()
+        api_key = (getattr(settings, "LIVEKIT_API_KEY", "") or "").strip()
+        api_secret = (getattr(settings, "LIVEKIT_API_SECRET", "") or "").strip()
+        if not livekit_url or not api_key or not api_secret:
+            return Response(
+                {"detail": "LiveKit is not configured on the server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        if room.status == VideoRoom.STATUS_SCHEDULED and room.host_id == user.id:
+            room.status = VideoRoom.STATUS_LIVE
+            room.started_at = room.started_at or timezone.now()
+            room.save(update_fields=["status", "started_at"])
+            _notify_live_class_started(room)
+
+        role = (user.role or "").upper()
+        is_host = role in HOST_ROLES
+        is_lecture_mode = bool(getattr(room, "is_lecture_mode", False))
+        can_publish = is_host or not is_lecture_mode
+
+        room_name = f"drishya-meeting-{room.id}"
+        identity = f"user-{user.id}"
+        display_name = (user.get_full_name() or "").strip() or user.username
+
+        grants = livekit_api.VideoGrants(
+            room_join=True,
+            room=room_name,
+            can_subscribe=True,
+            can_publish=can_publish,
+            can_publish_data=True,
+            room_admin=is_host,
+        )
+
+        token = (
+            livekit_api.AccessToken(api_key, api_secret)
+            .with_identity(identity)
+            .with_name(display_name)
+            .with_ttl(timedelta(hours=2))
+            .with_grants(grants)
+            .to_jwt()
+        )
+
+        RoomParticipant.objects.update_or_create(
+            room=room,
+            user=user,
+            defaults={"is_active": True, "joined_at": timezone.now()},
+        )
+
+        return Response({
+            "token": token,
+            "url": livekit_url,
+            "room": room_name,
+            "is_host": is_host,
+        })
+
+
+class IceServersView(APIView):
+    """GET /meetings/ice-servers/ -> Returns STUN + optional TURN relay config for WebRTC."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        servers = [
+            {"urls": "stun:stun.l.google.com:19302"},
+            {"urls": "stun:stun1.l.google.com:19302"},
+            {"urls": "stun:stun2.l.google.com:19302"},
+            {"urls": "stun:stun3.l.google.com:19302"},
+            {"urls": "stun:stun4.l.google.com:19302"},
+        ]
+        turn_urls_raw = getattr(settings, "TURN_URLS", "") or ""
+        turn_urls = [u.strip() for u in turn_urls_raw.split(",") if u.strip()]
+        turn_username = getattr(settings, "TURN_USERNAME", "") or ""
+        turn_credential = getattr(settings, "TURN_CREDENTIAL", "") or ""
+        turn_configured = False
+        if turn_urls:
+            entry = {"urls": turn_urls if len(turn_urls) > 1 else turn_urls[0]}
+            if turn_username:
+                entry["username"] = turn_username
+            if turn_credential:
+                entry["credential"] = turn_credential
+            servers.append(entry)
+            turn_configured = True
+
+        return Response({
+            "iceServers": servers,
+            "turn_configured": turn_configured,
+        })
 
 
 def _notify_live_class_started(room):
@@ -257,7 +436,7 @@ class JoinRoomByCodeView(APIView):
         RoomParticipant.objects.update_or_create(
             room=room,
             user=request.user,
-            defaults={"is_active": True},
+            defaults={"is_active": True, "joined_at": timezone.now()},
         )
 
         participants = room.participants.filter(is_active=True).select_related("user")
@@ -297,6 +476,7 @@ class RoomSyncView(APIView):
     Combined heartbeat, participant media flags update, WebRTC signaling relay, and chat fetch.
     """
     permission_classes = [IsAuthenticated]
+    throttle_classes = [MeetingSyncThrottle]
 
     def post(self, request, room_code):
         code = room_code.strip().upper()
@@ -418,6 +598,7 @@ class RoomChatView(APIView):
 class LeaveRoomView(APIView):
     """POST /meetings/rooms/<room_code>/leave/"""
     permission_classes = [IsAuthenticated]
+    throttle_classes = [MeetingSyncThrottle]
 
     def post(self, request, room_code):
         code = room_code.strip().upper()

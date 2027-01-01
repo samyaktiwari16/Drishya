@@ -75,7 +75,6 @@ export default function TeacherRegistration() {
       return [
         {
           value: "MANAGEMENT_HEAD",
-          label: "Head Management",
           sublabel: "Full school operations & administrative authority",
           badge: "Principal Action Only",
         },
@@ -87,20 +86,14 @@ export default function TeacherRegistration() {
         {
           value: "MANAGEMENT_STAFF",
           label: "Management Staff",
-          sublabel: "Office administration & institutional support personnel",
-          badge: "Head Management",
         },
         {
           value: "TEACHER",
           label: "Teacher / Faculty",
-          sublabel: "Academic educator & classroom instruction",
-          badge: "Faculty",
         },
         {
           value: "LIBRARIAN",
           label: "Librarian",
-          sublabel: "Library resources, catalog & borrower records",
-          badge: "Library Head",
         },
       ];
     }
@@ -110,14 +103,10 @@ export default function TeacherRegistration() {
       {
         value: "TEACHER",
         label: "Teacher / Faculty",
-        sublabel: "Academic educator & classroom instruction",
-        badge: "Faculty",
       },
       {
         value: "LIBRARIAN",
         label: "Librarian",
-        sublabel: "Library resources, catalog & borrower records",
-        badge: "Library Head",
       },
     ];
   }, [isPrincipal, isHeadManagement]);
@@ -290,13 +279,13 @@ export default function TeacherRegistration() {
 
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-4 sm:px-8">
-          <div className="mx-auto max-w-5xl flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3.5 py-3 sm:px-8 sm:py-4">
+          <div className="mx-auto max-w-5xl flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden shrink-0"
                 aria-label="Open sidebar"
               >
                 <Menu size={20} />
@@ -304,18 +293,15 @@ export default function TeacherRegistration() {
 
               <Link
                 to={isPrincipal ? "/principal/dashboard" : "/management/dashboard"}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0"
               >
                 <ArrowLeft size={16} />
                 <span className="hidden sm:inline">Dashboard</span>
               </Link>
 
-              <div>
-                <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>{roleMeta.title}</span>
-                  <span className="hidden sm:inline-flex items-center rounded-full bg-emerald-100/70 dark:bg-emerald-950/60 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-                    Unified Staff Portal
-                  </span>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-green-400 flex items-center gap-2 truncate">
+                  <span className="truncate">{roleMeta.title}</span>
                 </h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">
                   {roleMeta.subtitle}
@@ -323,22 +309,16 @@ export default function TeacherRegistration() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2 shrink-0">
               <ThemeToggle compact />
-              <Link
-                to="/management/subjects"
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                Subject Assignment
-              </Link>
             </div>
           </div>
         </header>
 
         {/* Registration Form */}
         <main className="flex-1 p-4 sm:p-8 max-w-5xl w-full mx-auto space-y-6">
-          {/* Role Selection Section */}
-          <section className="auth-glass-card rounded-3xl border border-slate-200/90 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/70 p-6 sm:p-8 backdrop-blur-md">
+          {/* Role Selection Section (relative z-20 so dropdown menu floats above AccountDetails glass card) */}
+          <section className="auth-glass-card relative z-20 rounded-3xl border border-slate-200/90 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/70 p-4 sm:p-8 backdrop-blur-md">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-slate-700/70">
               <div className="flex items-center gap-3">
                 <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/25">
@@ -352,7 +332,7 @@ export default function TeacherRegistration() {
                     {isPrincipal
                       ? "Principal Authority: Appoint Head Management for institution leadership."
                       : isHeadManagement
-                      ? "Head Management Authority: Register Management Staff, teachers, and librarians."
+                      ? "Head Management Authority: Register Management Staff, teachers,students and librarians."
                       : "Management Staff Action: Register classroom teachers and librarians."}
                   </p>
                 </div>
@@ -386,7 +366,6 @@ export default function TeacherRegistration() {
                 onChange={handleRoleChange}
                 options={roleOptions}
                 placeholder="Select staff designation..."
-                hint="Determines system access permissions and portal assignment"
                 error={errors.role}
               />
             </div>
@@ -395,7 +374,7 @@ export default function TeacherRegistration() {
           <form
             onSubmit={handleSubmit}
             encType="multipart/form-data"
-            className="space-y-6"
+            className="relative z-10 space-y-6"
           >
             <AccountDetails
               form={form}
