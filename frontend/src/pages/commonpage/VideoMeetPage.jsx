@@ -21,38 +21,108 @@ import {
   X,
   Sparkles,
   Power,
+  Volume2,
+  WifiOff,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import meetingsApi from "../../services/meetingsApi";
 
-const ICE_SERVERS = {
-  iceServers: [
+function buildDefaultIceServers() {
+  const servers = [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },
-  ],
+    { urls: "stun:stun2.l.google.com:19302" },
+    { urls: "stun:stun3.l.google.com:19302" },
+    { urls: "stun:stun4.l.google.com:19302" },
+  ];
+  const turnRaw = import.meta.env?.VITE_TURN_URLS || "";
+  const turnUrls = turnRaw
+    .split(",")
+    .map((u) => u.trim())
+    .filter(Boolean);
+  if (turnUrls.length > 0) {
+    const entry = { urls: turnUrls.length > 1 ? turnUrls : turnUrls[0] };
+    if (import.meta.env?.VITE_TURN_USERNAME) {
+      entry.username = import.meta.env.VITE_TURN_USERNAME;
+    }
+    if (import.meta.env?.VITE_TURN_CREDENTIAL) {
+      entry.credential = import.meta.env.VITE_TURN_CREDENTIAL;
+    }
+    servers.push(entry);
+  }
+  return servers;
+}
+
+const DEFAULT_ICE_SERVERS = buildDefaultIceServers();
+
+const AUDIO_CONSTRAINTS = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
 };
 
-function VideoTile({ stream, participant, isLocal, isSpotlight }) {
+const VIDEO_CONSTRAINTS = {
+  facingMode: "user",
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+};
+
+function VideoTile({
+  stream,
+  participant,
+  isLocal,
+  isSpotlight,
+  connState,
+  onAudioBlocked,
+  audioUnlockNonce,
+  turnConfigured,
+}) {
   const videoRef = useRef(null);
   const audioRef = useRef(null);
+  const videoTrackKeyRef = useRef("");
+  const audioTrackKeyRef = useRef("");
 
+  // Bind video tracks only when the video track IDs actually change
   useEffect(() => {
     const videoEl = videoRef.current;
-    if (videoEl) {
-      videoEl.srcObject = stream || null;
-      if (stream) {
-        videoEl.play().catch(() => {});
-      }
+    if (!videoEl) return;
+    const videoTracks = stream ? stream.getVideoTracks().filter((t) => t.readyState !== "ended") : [];
+    const nextKey = videoTracks.map((t) => t.id).sort().join(",");
+    if (videoTrackKeyRef.current !== nextKey) {
+      videoTrackKeyRef.current = nextKey;
+      videoEl.srcObject = videoTracks.length ? new MediaStream(videoTracks) : null;
     }
+    if (videoTracks.length) {
+      videoEl.play().catch(() => {});
+    }
+  }, [stream]);
 
+  // Bind remote audio tracks separately so video/snapshot updates never reset audio playback
+  useEffect(() => {
     const audioEl = audioRef.current;
-    if (!isLocal && audioEl) {
-      audioEl.srcObject = stream || null;
-      if (stream) {
-        audioEl.play().catch(() => {});
-      }
+    if (isLocal || !audioEl) return;
+    const audioTracks = stream ? stream.getAudioTracks().filter((t) => t.readyState !== "ended") : [];
+    const nextKey = audioTracks.map((t) => t.id).sort().join(",");
+    if (audioTrackKeyRef.current !== nextKey) {
+      audioTrackKeyRef.current = nextKey;
+      audioEl.srcObject = audioTracks.length ? new MediaStream(audioTracks) : null;
     }
-  }, [stream, isLocal]);
+    audioEl.muted = false;
+    audioEl.volume = 1;
+    if (audioTracks.length) {
+      audioEl
+        .play()
+        .then(() => {
+          onAudioBlocked?.(false);
+        })
+        .catch((err) => {
+          if (err?.name === "NotAllowedError") {
+            onAudioBlocked?.(true);
+          }
+        });
+    }
+  }, [stream, isLocal, audioUnlockNonce, onAudioBlocked]);
 
   const hasLiveVideoTrack =
     Boolean(stream) &&
@@ -63,6 +133,24 @@ function VideoTile({ stream, participant, isLocal, isSpotlight }) {
 
   const displayName = participant?.full_name || participant?.username || "Participant";
   const roleLabel = participant?.role || "";
+
+  const connBadge =
+    !isLocal && connState && connState !== "connected"
+      ? connState === "failed"
+        ? {
+            label: turnConfigured ? "Connection failed" : "Connection failed (TURN needed)",
+            cls: "bg-rose-600/90 text-white border-rose-400/50",
+          }
+        : connState === "reconnecting"
+        ? {
+            label: "Reconnecting…",
+            cls: "bg-amber-500/90 text-slate-950 border-amber-300/60",
+          }
+        : {
+            label: "Connecting…",
+            cls: "bg-slate-800/90 text-slate-200 border-slate-600/60",
+          }
+      : null;
 
   return (
     <div
@@ -110,8 +198,8 @@ function VideoTile({ stream, participant, isLocal, isSpotlight }) {
         </div>
       )}
 
-      {/* Top Left Badges: Hand Raised / Screen Share */}
-      <div className="absolute top-3 left-3 flex items-center gap-2 z-10">
+      {/* Top Left Badges: Hand Raised / Screen Share / Connection State */}
+      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 z-10 max-w-[90%]">
         {participant?.is_hand_raised && (
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 text-slate-950 px-2.5 py-1 text-[11px] font-bold shadow-md animate-bounce">
             <Hand size={12} />
@@ -122,6 +210,14 @@ function VideoTile({ stream, participant, isLocal, isSpotlight }) {
           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 text-white px-2.5 py-1 text-[11px] font-bold shadow-md">
             <MonitorUp size={12} />
             <span>Presenting</span>
+          </span>
+        )}
+        {connBadge && (
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold shadow-md backdrop-blur-md ${connBadge.cls}`}
+          >
+            {connState === "failed" && <WifiOff size={11} />}
+            <span>{connBadge.label}</span>
           </span>
         )}
       </div>
@@ -175,6 +271,14 @@ export default function VideoMeetPage() {
   const [isHandRaised, setIsHandRaised] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [mediaWarning, setMediaWarning] = useState("");
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [audioUnlockNonce, setAudioUnlockNonce] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+  const [syncError, setSyncError] = useState("");
+  const [turnConfigured, setTurnConfigured] = useState(
+    Boolean(import.meta.env?.VITE_TURN_URLS)
+  );
+  const [peerConnStates, setPeerConnStates] = useState({});
 
   // Sidebars
   const [sidePanel, setSidePanel] = useState(null); // null | "chat" | "participants"
@@ -183,10 +287,14 @@ export default function VideoMeetPage() {
   const [copied, setCopied] = useState(false);
 
   // WebRTC & Live Flag Refs
+  const iceServersRef = useRef(DEFAULT_ICE_SERVERS);
   const localStreamRef = useRef(null);
   const screenStreamRef = useRef(null);
   const [localStreamState, setLocalStreamState] = useState(null);
   const peersRef = useRef({}); // { [peerUserId]: RTCPeerConnection }
+  const peerJoinedAtRef = useRef({}); // { [peerUserId]: string }
+  const disconnectTimersRef = useRef({}); // { [peerUserId]: timeoutId }
+  const peerConnStatesRef = useRef({}); // { [peerUserId]: string }
   const remoteStreamsRef = useRef({}); // { [peerUserId]: MediaStream }
   const pendingIceRef = useRef({}); // { [peerUserId]: RTCIceCandidateInit[] }
   const makingOfferRef = useRef({}); // { [peerUserId]: boolean }
@@ -195,6 +303,7 @@ export default function VideoMeetPage() {
   const outgoingSignalsRef = useRef([]);
   const lastSignalIdRef = useRef(0);
   const lastMsgIdRef = useRef(0);
+  const lastSyncErrorToastRef = useRef(0);
   const lobbyVideoRef = useRef(null);
   const chatEndRef = useRef(null);
 
@@ -265,17 +374,34 @@ export default function VideoMeetPage() {
         return;
       }
 
+      // Load dynamic STUN + optional TURN ICE server config from backend
+      try {
+        const iceRes = await meetingsApi.getIceServers();
+        if (mounted && Array.isArray(iceRes.data?.iceServers) && iceRes.data.iceServers.length > 0) {
+          iceServersRef.current = iceRes.data.iceServers;
+          setTurnConfigured(Boolean(iceRes.data.turn_configured));
+        }
+      } catch {
+        // Fallback to DEFAULT_ICE_SERVERS (Google STUN + optional VITE_TURN_*)
+      }
+
       // Attempt camera & microphone access with graceful fallback
       try {
         if (navigator.mediaDevices?.getUserMedia) {
           const stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: true,
+            video: VIDEO_CONSTRAINTS,
+            audio: AUDIO_CONSTRAINTS,
           });
           if (!mounted) {
             stream.getTracks().forEach((t) => t.stop());
             return;
           }
+          stream.getAudioTracks().forEach((t) => {
+            t.enabled = !isMutedRef.current;
+          });
+          stream.getVideoTracks().forEach((t) => {
+            t.enabled = !isCameraOffRef.current;
+          });
           localStreamRef.current = stream;
           setLocalStreamState(stream);
         } else {
@@ -284,14 +410,20 @@ export default function VideoMeetPage() {
           setMediaWarning("Camera/microphone API unavailable (requires HTTPS or localhost). Joined in viewer/chat mode.");
         }
       } catch {
-        // Fallback: try audio-only
+        // Fallback 1: try audio-only
         try {
           if (navigator.mediaDevices?.getUserMedia) {
-            const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            const audioOnly = await navigator.mediaDevices.getUserMedia({
+              audio: AUDIO_CONSTRAINTS,
+              video: false,
+            });
             if (!mounted) {
               audioOnly.getTracks().forEach((t) => t.stop());
               return;
             }
+            audioOnly.getAudioTracks().forEach((t) => {
+              t.enabled = !isMutedRef.current;
+            });
             localStreamRef.current = audioOnly;
             setLocalStreamState(audioOnly);
             setIsCameraOff(true);
@@ -300,9 +432,32 @@ export default function VideoMeetPage() {
             throw new Error("no mediaDevices");
           }
         } catch {
-          setIsCameraOff(true);
-          setIsMuted(true);
-          setMediaWarning("No camera/microphone detected or permission denied. You can still watch, listen, share screen & chat.");
+          // Fallback 2: try video-only
+          try {
+            if (navigator.mediaDevices?.getUserMedia) {
+              const videoOnly = await navigator.mediaDevices.getUserMedia({
+                video: VIDEO_CONSTRAINTS,
+                audio: false,
+              });
+              if (!mounted) {
+                videoOnly.getTracks().forEach((t) => t.stop());
+                return;
+              }
+              videoOnly.getVideoTracks().forEach((t) => {
+                t.enabled = !isCameraOffRef.current;
+              });
+              localStreamRef.current = videoOnly;
+              setLocalStreamState(videoOnly);
+              setIsMuted(true);
+              setMediaWarning("Microphone not detected or permission denied. Camera & Chat enabled.");
+            } else {
+              throw new Error("no mediaDevices");
+            }
+          } catch {
+            setIsCameraOff(true);
+            setIsMuted(true);
+            setMediaWarning("No camera/microphone detected or permission denied. You can still watch, listen, share screen & chat.");
+          }
         }
       } finally {
         if (mounted) setLoading(false);
@@ -314,6 +469,8 @@ export default function VideoMeetPage() {
     return () => {
       mounted = false;
       if (iceFlushTimerRef.current) clearTimeout(iceFlushTimerRef.current);
+      Object.values(disconnectTimersRef.current).forEach((t) => clearTimeout(t));
+      disconnectTimersRef.current = {};
       if (joinedRef.current) {
         meetingsApi.leaveRoom(normalizedCode).catch(() => {});
       }
@@ -325,6 +482,8 @@ export default function VideoMeetPage() {
       }
       Object.values(peersRef.current).forEach((pc) => pc.close());
       peersRef.current = {};
+      peerJoinedAtRef.current = {};
+      peerConnStatesRef.current = {};
       remoteStreamsRef.current = {};
       pendingIceRef.current = {};
     };
@@ -337,6 +496,50 @@ export default function VideoMeetPage() {
     }
   }, [joined, localStreamState]);
 
+  // Real-time microphone level meter in pre-join lobby
+  useEffect(() => {
+    if (joined || isMuted || !localStreamState) {
+      return;
+    }
+    const audioTrack = localStreamState.getAudioTracks()[0];
+    if (!audioTrack || audioTrack.readyState !== "live") {
+      return;
+    }
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    let ctx;
+    let rafId;
+    try {
+      ctx = new AudioCtx();
+      const source = ctx.createMediaStreamSource(new MediaStream([audioTrack]));
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+
+      const sample = () => {
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          sum += data[i];
+        }
+        const avg = sum / data.length;
+        setMicLevel(Math.min(100, Math.round((avg / 90) * 100)));
+        rafId = requestAnimationFrame(sample);
+      };
+      rafId = requestAnimationFrame(sample);
+    } catch {
+      // Ignore AudioContext restriction in pre-join lobby
+    }
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (ctx) ctx.close().catch(() => {});
+    };
+  }, [joined, isMuted, localStreamState]);
+
   const scheduleSignalFlush = useCallback(() => {
     if (iceFlushTimerRef.current) return;
     iceFlushTimerRef.current = setTimeout(() => {
@@ -345,16 +548,37 @@ export default function VideoMeetPage() {
     }, 120);
   }, []);
 
+  const setPeerConnState = useCallback((peerUserId, nextState) => {
+    if (peerConnStatesRef.current[peerUserId] === nextState) return;
+    peerConnStatesRef.current[peerUserId] = nextState;
+    setPeerConnStates((prev) => {
+      if (prev[peerUserId] === nextState) return prev;
+      return { ...prev, [peerUserId]: nextState };
+    });
+  }, []);
+
   const cleanupPeer = useCallback((peerUserId) => {
+    if (disconnectTimersRef.current[peerUserId]) {
+      clearTimeout(disconnectTimersRef.current[peerUserId]);
+      delete disconnectTimersRef.current[peerUserId];
+    }
     const pc = peersRef.current[peerUserId];
     if (pc) {
       pc.close();
       delete peersRef.current[peerUserId];
     }
+    delete peerJoinedAtRef.current[peerUserId];
+    delete peerConnStatesRef.current[peerUserId];
     delete remoteStreamsRef.current[peerUserId];
     delete pendingIceRef.current[peerUserId];
     delete makingOfferRef.current[peerUserId];
     delete ignoreOfferRef.current[peerUserId];
+    setPeerConnStates((prev) => {
+      if (!(peerUserId in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[peerUserId];
+      return copy;
+    });
     setRemoteStreams((prev) => {
       if (!prev[peerUserId]) return prev;
       const copy = { ...prev };
@@ -393,10 +617,11 @@ export default function VideoMeetPage() {
         return peersRef.current[peerUserId];
       }
 
-      const pc = new RTCPeerConnection(ICE_SERVERS);
+      const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
       const remoteStream = new MediaStream();
       remoteStreamsRef.current[peerUserId] = remoteStream;
       pendingIceRef.current[peerUserId] = [];
+      setPeerConnState(peerUserId, "connecting");
 
       const activeVideoTrack =
         isScreenSharingRef.current && screenStreamRef.current
@@ -404,7 +629,7 @@ export default function VideoMeetPage() {
           : localStreamRef.current?.getVideoTracks()[0];
       const activeAudioTrack = localStreamRef.current?.getAudioTracks()[0];
 
-      // Caller creates matched audio + video transceivers so trackless viewers STILL receive host audio/video/screen
+      // Always create sendrecv audio + video transceivers on the offerer so two-way media works even when tracks are added later
       if (attachInitialTransceivers) {
         if (activeAudioTrack) {
           pc.addTransceiver(activeAudioTrack, {
@@ -412,7 +637,7 @@ export default function VideoMeetPage() {
             streams: [localStreamRef.current],
           });
         } else {
-          pc.addTransceiver("audio", { direction: "recvonly" });
+          pc.addTransceiver("audio", { direction: "sendrecv" });
         }
 
         const videoOwnerStream =
@@ -425,7 +650,7 @@ export default function VideoMeetPage() {
             streams: [videoOwnerStream],
           });
         } else {
-          pc.addTransceiver("video", { direction: "recvonly" });
+          pc.addTransceiver("video", { direction: "sendrecv" });
         }
       }
 
@@ -470,16 +695,61 @@ export default function VideoMeetPage() {
         publishRemoteSnapshot();
       };
 
+      const clearDisconnectTimer = () => {
+        if (disconnectTimersRef.current[peerUserId]) {
+          clearTimeout(disconnectTimersRef.current[peerUserId]);
+          delete disconnectTimersRef.current[peerUserId];
+        }
+      };
+
+      const scheduleIceRestart = () => {
+        if (!currentUserId || currentUserId >= peerUserId) return;
+        clearDisconnectTimer();
+        disconnectTimersRef.current[peerUserId] = setTimeout(() => {
+          delete disconnectTimersRef.current[peerUserId];
+          const activePc = peersRef.current[peerUserId];
+          if (
+            activePc &&
+            activePc.signalingState !== "closed" &&
+            (activePc.iceConnectionState === "disconnected" || activePc.iceConnectionState === "failed")
+          ) {
+            sendOfferToPeer(peerUserId, activePc, { iceRestart: true });
+          }
+        }, 3000);
+      };
+
       pc.oniceconnectionstatechange = () => {
-        if (pc.iceConnectionState === "failed" && currentUserId && currentUserId < peerUserId) {
-          sendOfferToPeer(peerUserId, pc, { iceRestart: true });
+        const state = pc.iceConnectionState;
+        if (state === "connected" || state === "completed") {
+          clearDisconnectTimer();
+          setPeerConnState(peerUserId, "connected");
+        } else if (state === "checking" || state === "new") {
+          setPeerConnState(peerUserId, "connecting");
+        } else if (state === "disconnected") {
+          setPeerConnState(peerUserId, "reconnecting");
+          scheduleIceRestart();
+        } else if (state === "failed") {
+          clearDisconnectTimer();
+          setPeerConnState(peerUserId, "failed");
+          if (currentUserId && currentUserId < peerUserId) {
+            sendOfferToPeer(peerUserId, pc, { iceRestart: true });
+          }
         }
       };
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "closed") {
+        const state = pc.connectionState;
+        if (state === "closed") {
           cleanupPeer(peerUserId);
-        } else if (pc.connectionState === "failed") {
+        } else if (state === "connected") {
+          clearDisconnectTimer();
+          setPeerConnState(peerUserId, "connected");
+        } else if (state === "disconnected") {
+          setPeerConnState(peerUserId, "reconnecting");
+          scheduleIceRestart();
+        } else if (state === "failed") {
+          clearDisconnectTimer();
+          setPeerConnState(peerUserId, "failed");
           if (currentUserId && currentUserId < peerUserId) {
             sendOfferToPeer(peerUserId, pc, { iceRestart: true });
           }
@@ -489,10 +759,10 @@ export default function VideoMeetPage() {
       peersRef.current[peerUserId] = pc;
       return pc;
     },
-    [cleanupPeer, currentUserId, scheduleSignalFlush, sendOfferToPeer]
+    [cleanupPeer, currentUserId, scheduleSignalFlush, sendOfferToPeer, setPeerConnState]
   );
 
-  // Bind local audio/video tracks onto existing transceivers after remote offer or when toggling camera/screen share
+  // Bind local audio/video tracks onto existing sendrecv transceivers so toggling mic/cam works without renegotiation glare
   const bindLocalTracksToPeer = useCallback(
     async (peerUserId, pc, { allowRenegotiate = false } = {}) => {
       const activeAudioTrack = localStreamRef.current?.getAudioTracks()[0] || null;
@@ -505,16 +775,14 @@ export default function VideoMeetPage() {
       for (const transceiver of pc.getTransceivers()) {
         const kind = transceiver.receiver?.track?.kind || transceiver.sender?.track?.kind;
         if (kind === "audio") {
-          const desiredDir = activeAudioTrack ? "sendrecv" : "recvonly";
-          if (transceiver.direction !== desiredDir) {
-            transceiver.direction = desiredDir;
+          if (transceiver.direction !== "sendrecv") {
+            transceiver.direction = "sendrecv";
             needsOffer = true;
           }
           await transceiver.sender.replaceTrack(activeAudioTrack);
         } else if (kind === "video") {
-          const desiredDir = activeVideoTrack ? "sendrecv" : "recvonly";
-          if (transceiver.direction !== desiredDir) {
-            transceiver.direction = desiredDir;
+          if (transceiver.direction !== "sendrecv") {
+            transceiver.direction = "sendrecv";
             needsOffer = true;
           }
           await transceiver.sender.replaceTrack(activeVideoTrack);
@@ -537,12 +805,25 @@ export default function VideoMeetPage() {
   // Join active room
   const handleJoinNow = async () => {
     try {
+      // Unlock audio autoplay on user click gesture
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        ctx.resume().catch(() => {}).finally(() => {
+          ctx.close().catch(() => {});
+        });
+      }
+
       const res = await meetingsApi.joinByCode(normalizedCode);
       setRoom(res.data.room);
       setParticipants(res.data.participants || []);
       setCurrentUserId(res.data.current_user_id);
-      lastSignalIdRef.current = res.data.latest_signal_id || 0;
+      // Backend already cleared stale signals for this user on join; start at 0 so no concurrent offer is skipped
+      lastSignalIdRef.current = 0;
+      peerJoinedAtRef.current = {};
       outgoingSignalsRef.current = [];
+      setAudioBlocked(false);
+      setSyncError("");
       setJoined(true);
       toast.success("Connected to live session!");
     } catch (err) {
@@ -550,13 +831,14 @@ export default function VideoMeetPage() {
     }
   };
 
-  // WebRTC + Sync Polling Loop while in call (stable deps: uses refs for toggles)
+  // WebRTC + Adaptive Sync Polling Loop while in call (stable deps: uses refs for toggles)
   useEffect(() => {
     if (!joined || !currentUserId) return;
 
     let active = true;
     let inFlight = false;
     let rerunQueued = false;
+    let pollTimer = null;
 
     const flushPendingIce = async (peerId, pc) => {
       const queued = pendingIceRef.current[peerId];
@@ -571,6 +853,23 @@ export default function VideoMeetPage() {
       }
     };
 
+    const computeNextDelay = (activeParticipants) => {
+      if (outgoingSignalsRef.current.length > 0) return 500;
+      const otherIds = activeParticipants
+        .filter((p) => p.user_id !== currentUserId)
+        .map((p) => p.user_id);
+      const anyNegotiating = otherIds.some(
+        (id) => peerConnStatesRef.current[id] !== "connected"
+      );
+      return anyNegotiating ? 1200 : 3000;
+    };
+
+    const scheduleNextPoll = (delayMs) => {
+      if (!active) return;
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(runSync, delayMs);
+    };
+
     const runSync = async () => {
       if (!active) return;
       if (inFlight) {
@@ -580,6 +879,7 @@ export default function VideoMeetPage() {
       inFlight = true;
 
       const batchSignals = outgoingSignalsRef.current.splice(0, outgoingSignalsRef.current.length);
+      let nextDelay = 1500;
 
       try {
         const res = await meetingsApi.syncRoom(normalizedCode, {
@@ -594,6 +894,8 @@ export default function VideoMeetPage() {
 
         if (!active) return;
 
+        setSyncError("");
+
         if (res.data.ended || res.data.room?.status === "ENDED") {
           joinedRef.current = false;
           toast.info("The host has ended this video session.");
@@ -605,6 +907,19 @@ export default function VideoMeetPage() {
 
         const activeParticipants = res.data.participants || [];
         setParticipants(activeParticipants);
+
+        // Tear down stale PeerConnections immediately when a peer leaves & rejoins fast (<25s)
+        const activeIds = new Set(activeParticipants.map((p) => p.user_id));
+        for (const p of activeParticipants) {
+          if (p.user_id === currentUserId) continue;
+          const prevJoinedAt = peerJoinedAtRef.current[p.user_id];
+          if (prevJoinedAt && p.joined_at && prevJoinedAt !== p.joined_at) {
+            cleanupPeer(p.user_id);
+          }
+          if (p.joined_at) {
+            peerJoinedAtRef.current[p.user_id] = p.joined_at;
+          }
+        }
 
         // Append new chat messages
         const newMsgs = res.data.messages || [];
@@ -625,6 +940,18 @@ export default function VideoMeetPage() {
           }
           const senderId = sig.sender_id;
           if (!senderId || senderId === currentUserId) continue;
+
+          // If an existing connection is dead/closed and a fresh offer arrives, rebuild it cleanly
+          const existingPc = peersRef.current[senderId];
+          if (
+            sig.signal_type === "offer" &&
+            existingPc &&
+            (existingPc.connectionState === "failed" ||
+              existingPc.connectionState === "closed" ||
+              existingPc.iceConnectionState === "failed")
+          ) {
+            cleanupPeer(senderId);
+          }
 
           // If we haven't created a PC yet and we receive an offer, don't pre-add unbound transceivers!
           const pc = createPeerConnection(senderId, {
@@ -674,7 +1001,6 @@ export default function VideoMeetPage() {
         }
 
         // Initiate offers deterministically (lower userId sends initial offer to higher userId)
-        const activeIds = new Set(activeParticipants.map((p) => p.user_id));
         for (const p of activeParticipants) {
           if (p.user_id !== currentUserId && !peersRef.current[p.user_id]) {
             if (currentUserId < p.user_id) {
@@ -691,28 +1017,51 @@ export default function VideoMeetPage() {
             cleanupPeer(numId);
           }
         });
-      } catch {
+
+        nextDelay = computeNextDelay(activeParticipants);
+      } catch (err) {
         // Re-queue failed outgoing signals on temporary network hiccup
         if (batchSignals.length) {
           outgoingSignalsRef.current.unshift(...batchSignals);
+        }
+        const statusCode = err?.response?.status;
+        const now = Date.now();
+        if (statusCode === 429) {
+          nextDelay = 5000;
+          setSyncError("Call sync is being rate-limited (429). Retrying shortly…");
+          if (now - lastSyncErrorToastRef.current > 12000) {
+            lastSyncErrorToastRef.current = now;
+            toast.error("Meeting sync rate limit reached (429). Retrying in 5s.");
+          }
+        } else if (statusCode === 403 || statusCode === 401) {
+          nextDelay = 4000;
+          setSyncError("Session permission or login expired. Please refresh or rejoin.");
+          if (now - lastSyncErrorToastRef.current > 12000) {
+            lastSyncErrorToastRef.current = now;
+            toast.error(err.response?.data?.detail || "Meeting access expired.");
+          }
+        } else {
+          nextDelay = 2500;
+          setSyncError("Connection to meeting server interrupted. Reconnecting…");
         }
       } finally {
         inFlight = false;
         if (rerunQueued && active) {
           rerunQueued = false;
           runSync();
+        } else {
+          scheduleNextPoll(nextDelay);
         }
       }
     };
 
     triggerSyncRef.current = runSync;
     runSync();
-    const interval = setInterval(runSync, 1500);
 
     return () => {
       active = false;
       triggerSyncRef.current = null;
-      clearInterval(interval);
+      if (pollTimer) clearTimeout(pollTimer);
     };
   }, [
     joined,
@@ -736,9 +1085,10 @@ export default function VideoMeetPage() {
     const nextMuted = !isMutedRef.current;
     if (!nextMuted && !localStreamRef.current?.getAudioTracks()?.length && navigator.mediaDevices?.getUserMedia) {
       try {
-        const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const audioStream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
         const track = audioStream.getAudioTracks()[0];
         if (track) {
+          track.enabled = true;
           if (!localStreamRef.current) {
             localStreamRef.current = new MediaStream([track]);
           } else {
@@ -770,9 +1120,10 @@ export default function VideoMeetPage() {
     const nextOff = !isCameraOffRef.current;
     if (!nextOff && !localStreamRef.current?.getVideoTracks()?.length && navigator.mediaDevices?.getUserMedia) {
       try {
-        const videoStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        const videoStream = await navigator.mediaDevices.getUserMedia({ video: VIDEO_CONSTRAINTS });
         const track = videoStream.getVideoTracks()[0];
         if (track) {
+          track.enabled = true;
           if (!localStreamRef.current) {
             localStreamRef.current = new MediaStream([track]);
           } else {
@@ -797,6 +1148,18 @@ export default function VideoMeetPage() {
       });
     }
     triggerSyncRef.current?.();
+  };
+
+  const handleEnableRemoteAudio = () => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      ctx.resume().catch(() => {}).finally(() => {
+        ctx.close().catch(() => {});
+      });
+    }
+    setAudioBlocked(false);
+    setAudioUnlockNonce((n) => n + 1);
   };
 
   // Toggle Hand Raise
@@ -1005,6 +1368,29 @@ export default function VideoMeetPage() {
               {mediaWarning && (
                 <p className="mt-2.5 text-[11px] text-amber-400 text-center">{mediaWarning}</p>
               )}
+              {localStreamState?.getAudioTracks()?.length > 0 && (
+                <div className="mt-3 flex items-center justify-center gap-2.5 text-[11px] text-slate-400">
+                  {isMuted ? (
+                    <span className="inline-flex items-center gap-1.5 text-rose-400">
+                      <MicOff size={12} />
+                      <span>Microphone muted</span>
+                    </span>
+                  ) : (
+                    <>
+                      <Mic size={12} className={micLevel > 8 ? "text-emerald-400" : "text-slate-500"} />
+                      <div className="w-36 h-2 rounded-full bg-slate-800 overflow-hidden border border-slate-700/70">
+                        <div
+                          className="h-full bg-linear-to-r from-emerald-500 to-teal-400 transition-all duration-75"
+                          style={{ width: `${localStreamState?.getAudioTracks()[0]?.readyState === "live" ? micLevel : 0}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-medium text-slate-400 w-20">
+                        {localStreamState?.getAudioTracks()[0]?.readyState === "live" && micLevel > 8 ? "Voice detected" : "Mic ready"}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Room Details & Join Button */}
@@ -1119,6 +1505,28 @@ export default function VideoMeetPage() {
         </div>
       </header>
 
+      {/* Optional Autoplay Audio Unlock or Sync Error Banner */}
+      {(audioBlocked || syncError) && (
+        <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/95 flex flex-wrap items-center justify-center gap-3 text-xs shrink-0 z-20">
+          {audioBlocked && (
+            <button
+              type="button"
+              onClick={handleEnableRemoteAudio}
+              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-3.5 py-1 shadow-md transition-colors cursor-pointer"
+            >
+              <Volume2 size={14} />
+              <span>Browser muted call audio — Click to Enable Audio</span>
+            </button>
+          )}
+          {syncError && (
+            <span className="inline-flex items-center gap-1.5 text-amber-300 font-medium">
+              <AlertTriangle size={14} />
+              <span>{syncError}</span>
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Main Stage + Optional Side Drawer */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Video Grid Area */}
@@ -1130,6 +1538,7 @@ export default function VideoMeetPage() {
               participant={localParticipant}
               isLocal={true}
               isSpotlight={isScreenSharing}
+              turnConfigured={turnConfigured}
             />
 
             {/* Remote Participants */}
@@ -1140,6 +1549,10 @@ export default function VideoMeetPage() {
                 participant={p}
                 isLocal={false}
                 isSpotlight={p.is_screen_sharing}
+                connState={peerConnStates[p.user_id]}
+                onAudioBlocked={setAudioBlocked}
+                audioUnlockNonce={audioUnlockNonce}
+                turnConfigured={turnConfigured}
               />
             ))}
           </div>

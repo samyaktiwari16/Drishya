@@ -59,6 +59,45 @@ function commitSelectValue(selectEl, nextValue) {
   selectEl.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+function isTouchDevice() {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia?.("(pointer: coarse)")?.matches ||
+    window.matchMedia?.("(hover: none)")?.matches ||
+    navigator.maxTouchPoints > 0
+  );
+}
+
+function computeMenuPosition(selectEl) {
+  const rect = selectEl.getBoundingClientRect();
+  const vv = window.visualViewport;
+  const vh = vv ? vv.height : window.innerHeight;
+  const vw = vv ? vv.width : window.innerWidth;
+  const vOffsetTop = vv ? vv.offsetTop : 0;
+
+  const isVisible = rect.bottom > vOffsetTop && rect.top < vOffsetTop + vh;
+  const spaceBelow = vOffsetTop + vh - rect.bottom;
+  const spaceAbove = rect.top - vOffsetTop;
+  const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+
+  const maxMenuWidth = Math.min(Math.max(rect.width, 210), vw - 24);
+  const left = Math.max(12, Math.min(rect.left, vw - maxMenuWidth - 12));
+  const maxHeight = Math.max(
+    120,
+    Math.min(280, (openUp ? spaceAbove : spaceBelow) - 18)
+  );
+
+  return {
+    isVisible,
+    left,
+    top: openUp ? undefined : rect.bottom + 6,
+    bottom: openUp ? Math.max(8, window.innerHeight - rect.top + 6) : undefined,
+    width: maxMenuWidth,
+    maxHeight,
+    openUp,
+  };
+}
+
 /**
  * Global enhancer that replaces abrupt native OS <select> popups with a
  * slow-reveal animated React portal menu across every page & modal.
@@ -72,13 +111,44 @@ export default function GlobalAnimatedSelects() {
   const searchRef = useRef(null);
   const activeSelectRef = useRef(null);
   const menuIdRef = useRef(0);
+  const openedWidthRef = useRef(0);
+  const repositionRafRef = useRef(null);
 
   const closeMenu = useCallback(() => {
+    if (repositionRafRef.current) {
+      cancelAnimationFrame(repositionRafRef.current);
+      repositionRafRef.current = null;
+    }
     activeSelectRef.current = null;
     setActiveMenu(null);
     setSearchQuery("");
     setHighlightedIdx(-1);
   }, []);
+
+  const repositionMenu = useCallback(() => {
+    const sel = activeSelectRef.current;
+    if (!sel || !sel.isConnected) {
+      closeMenu();
+      return;
+    }
+    const pos = computeMenuPosition(sel);
+    if (!pos.isVisible && document.activeElement !== searchRef.current) {
+      closeMenu();
+      return;
+    }
+    setActiveMenu((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        left: pos.left,
+        top: pos.top,
+        bottom: pos.bottom,
+        width: pos.width,
+        maxHeight: pos.maxHeight,
+        openUp: pos.openUp,
+      };
+    });
+  }, [closeMenu]);
 
   const openMenuForSelect = useCallback((selectEl) => {
     if (!selectEl || selectEl.disabled || selectEl.multiple) return;
@@ -87,19 +157,10 @@ export default function GlobalAnimatedSelects() {
     const options = extractSelectOptions(selectEl);
     if (options.length === 0) return;
 
-    const rect = selectEl.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
-
-    const maxMenuWidth = Math.min(Math.max(rect.width, 210), window.innerWidth - 24);
-    const left = Math.max(12, Math.min(rect.left, window.innerWidth - maxMenuWidth - 12));
-    const maxHeight = Math.max(
-      140,
-      Math.min(280, (openUp ? spaceAbove : spaceBelow) - 18)
-    );
+    const pos = computeMenuPosition(selectEl);
 
     activeSelectRef.current = selectEl;
+    openedWidthRef.current = window.innerWidth;
     const selectedIndex = options.findIndex((o) => o.value === selectEl.value);
 
     setSearchQuery("");
@@ -109,12 +170,12 @@ export default function GlobalAnimatedSelects() {
       id: menuIdRef.current,
       options,
       selectedValue: selectEl.value,
-      left,
-      top: openUp ? undefined : rect.bottom + 6,
-      bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
-      width: maxMenuWidth,
-      maxHeight,
-      openUp,
+      left: pos.left,
+      top: pos.top,
+      bottom: pos.bottom,
+      width: pos.width,
+      maxHeight: pos.maxHeight,
+      openUp: pos.openUp,
     });
   }, []);
 
@@ -195,9 +256,10 @@ export default function GlobalAnimatedSelects() {
     );
   }, [activeMenu, searchQuery]);
 
-  // Keyboard navigation while menu is open & close on resize / outside scroll
+  // Auto-focus search input only on non-touch/desktop devices so mobile soft keyboards
+  // don't immediately pop up, resize the viewport, and dismiss the dropdown.
   useEffect(() => {
-    if (!activeMenu) return;
+    if (!activeMenu || isTouchDevice()) return;
 
     if (activeMenu.options.length > 7 && searchRef.current) {
       const timer = setTimeout(() => {
@@ -210,12 +272,22 @@ export default function GlobalAnimatedSelects() {
   useEffect(() => {
     if (!activeMenu) return;
 
+    const scheduleReposition = () => {
+      if (repositionRafRef.current) return;
+      repositionRafRef.current = requestAnimationFrame(() => {
+        repositionRafRef.current = null;
+        repositionMenu();
+      });
+    };
+
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
         const prevSelect = activeSelectRef.current;
         closeMenu();
-        prevSelect?.focus({ preventScroll: true });
+        if (!isTouchDevice()) {
+          prevSelect?.focus({ preventScroll: true });
+        }
         return;
       }
 
@@ -238,7 +310,9 @@ export default function GlobalAnimatedSelects() {
           const sel = activeSelectRef.current;
           commitSelectValue(sel, chosen.value);
           closeMenu();
-          sel?.focus({ preventScroll: true });
+          if (!isTouchDevice()) {
+            sel?.focus({ preventScroll: true });
+          }
         }
       }
     };
@@ -247,21 +321,41 @@ export default function GlobalAnimatedSelects() {
       if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) {
         return;
       }
+      // Reposition with the select instead of dismissing on mobile keyboard/address-bar scrolls;
+      // repositionMenu closes the menu automatically if the select scrolls off-screen.
+      scheduleReposition();
+    };
+
+    const handleResize = () => {
+      // On mobile, soft keyboard open/close changes height while width stays the same.
+      // Reposition instead of closing so users can search and tap options reliably.
+      const widthChanged = Math.abs(window.innerWidth - openedWidthRef.current) > 8;
+      if (!widthChanged || document.activeElement === searchRef.current) {
+        scheduleReposition();
+        return;
+      }
       closeMenu();
     };
 
-    const handleResize = () => closeMenu();
-
+    const vv = window.visualViewport;
     document.addEventListener("keydown", handleKeyDown);
     window.addEventListener("scroll", handleScroll, true);
     window.addEventListener("resize", handleResize);
+    vv?.addEventListener("resize", scheduleReposition);
+    vv?.addEventListener("scroll", scheduleReposition);
 
     return () => {
+      if (repositionRafRef.current) {
+        cancelAnimationFrame(repositionRafRef.current);
+        repositionRafRef.current = null;
+      }
       document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("scroll", handleScroll, true);
       window.removeEventListener("resize", handleResize);
+      vv?.removeEventListener("resize", scheduleReposition);
+      vv?.removeEventListener("scroll", scheduleReposition);
     };
-  }, [activeMenu, filteredOptions, highlightedIdx, closeMenu]);
+  }, [activeMenu, filteredOptions, highlightedIdx, closeMenu, repositionMenu]);
 
   if (!activeMenu) return null;
 
@@ -318,7 +412,7 @@ export default function GlobalAnimatedSelects() {
 
       <div
         style={{ maxHeight: `${activeMenu.maxHeight}px` }}
-        className="overflow-y-auto overflow-x-hidden p-1 space-y-0.5"
+        className="overflow-y-auto overflow-x-hidden overscroll-contain p-1 space-y-0.5"
       >
         {filteredOptions.length === 0 ? (
           <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -344,15 +438,21 @@ export default function GlobalAnimatedSelects() {
                   aria-selected={isSelected}
                   disabled={opt.disabled}
                   onMouseEnter={() => setHighlightedIdx(idx)}
+                  onMouseDown={(e) => {
+                    // Prevent search input blur / keyboard dismiss from racing before onClick on mobile
+                    if (!opt.disabled) e.preventDefault();
+                  }}
                   onClick={() => {
                     if (opt.disabled) return;
                     const sel = activeSelectRef.current;
                     commitSelectValue(sel, opt.value);
                     closeMenu();
-                    sel?.focus({ preventScroll: true });
+                    if (!isTouchDevice()) {
+                      sel?.focus({ preventScroll: true });
+                    }
                   }}
                   style={{ "--dropdown-item-delay": `${Math.min(idx * 22, 220)}ms` }}
-                  className={`dropdown-item-reveal flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs sm:text-sm font-medium transition-colors ${
+                  className={`dropdown-item-reveal touch-manipulation flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 sm:py-2 text-left text-xs sm:text-sm font-medium transition-colors ${
                     opt.disabled
                       ? "cursor-not-allowed opacity-40 text-slate-400"
                       : isSelected

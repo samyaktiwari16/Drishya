@@ -15,6 +15,7 @@ import {
   ArrowRight,
   ShieldCheck,
   Layers,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmWithToast } from "../../services/confirmToast";
@@ -42,6 +43,7 @@ export default function SubjectsManagementPage() {
   const [teacherSubjectIds, setTeacherSubjectIds] = useState([]);
   const [teacherClassIds, setTeacherClassIds] = useState([]);
   const [isSavingTeacherAssignments, setIsSavingTeacherAssignments] = useState(false);
+  const [mobileSubjectSheetOpen, setMobileSubjectSheetOpen] = useState(false);
 
   // Subject creation form
   const [newSubject, setNewSubject] = useState({ name: "", code: "" });
@@ -135,7 +137,21 @@ export default function SubjectsManagementPage() {
     const clsIds = teacher.assigned_classes?.map((c) => c.id) || teacher.assigned_class_ids || [];
     setTeacherSubjectIds(subIds);
     setTeacherClassIds(clsIds);
+    // On phone only (< 640px), immediately pop out the subject list sheet
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches) {
+      setMobileSubjectSheetOpen(true);
+    }
   };
+
+  // Prevent background scrolling while the phone-only subject sheet is open
+  useEffect(() => {
+    if (!mobileSubjectSheetOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileSubjectSheetOpen]);
 
   const handleToggleSubject = (subjectId) => {
     setTeacherSubjectIds((prev) =>
@@ -196,6 +212,7 @@ export default function SubjectsManagementPage() {
         ? updatedTeachersRes.data
         : updatedTeachersRes.data?.results || [];
       setTeachers(updated);
+      setMobileSubjectSheetOpen(false);
     } catch (err) {
       const msg = err.response?.data?.detail || "Could not save faculty assignments.";
       toast.error(msg);
@@ -536,8 +553,8 @@ export default function SubjectsManagementPage() {
                       </div>
                     </div>
 
-                    {/* Faculty Assignment Panel (Classes & Subjects) */}
-                    <div className="lg:col-span-7">
+                    {/* Faculty Assignment Panel (Classes & Subjects) — hidden on phone; phones use pop-out sheet */}
+                    <div className="hidden sm:block lg:col-span-7">
                       {selectedTeacher ? (
                         <div className="space-y-6">
                           {/* Header Bar */}
@@ -1061,6 +1078,204 @@ export default function SubjectsManagementPage() {
           </div>
         </form>
       </Modal>
+
+      {/* PHONE-ONLY POP-OUT SHEET: ASSIGN SUBJECTS TO SELECTED TEACHER */}
+      {mobileSubjectSheetOpen && selectedTeacher && (
+        <div className="sm:hidden fixed inset-0 z-50 flex items-end justify-center bg-slate-950/65 backdrop-blur-xs">
+          <button
+            type="button"
+            aria-label="Close subject list"
+            onClick={() => setMobileSubjectSheetOpen(false)}
+            className="absolute inset-0 cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Assign subjects to ${selectedTeacher.full_name || selectedTeacher.username}`}
+            className="relative z-10 flex w-full max-h-[88dvh] flex-col rounded-t-3xl border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl dropdown-slow-reveal-up"
+          >
+            {/* Sheet Drag Handle + Header */}
+            <div className="px-5 pt-3 pb-3.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
+                    {selectedTeacher.full_name || selectedTeacher.username}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Select subjects to assign ({teacherSubjectIds.length} selected)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileSubjectSheetOpen(false)}
+                  aria-label="Close"
+                  className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white shrink-0"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Subjects (first) + Classes */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-5">
+              {/* Subjects List */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BookOpen size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      Curriculum Subjects
+                    </h4>
+                    <Badge variant="emerald">{teacherSubjectIds.length}</Badge>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleSelectAllSubjects}
+                      className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearAllSubjects}
+                      className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  {subjects.map((subj) => {
+                    const isChecked = teacherSubjectIds.includes(subj.id);
+                    return (
+                      <button
+                        key={subj.id}
+                        type="button"
+                        onClick={() => handleToggleSubject(subj.id)}
+                        className={`touch-manipulation flex items-center justify-between p-3 rounded-xl border text-left transition-all ${
+                          isChecked
+                            ? "border-emerald-500 bg-emerald-50/70 dark:border-emerald-500/80 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100 shadow-xs"
+                            : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="text-xs font-bold truncate">{subj.name}</p>
+                          <p className="text-[10px] font-mono text-slate-400">{subj.code}</p>
+                        </div>
+                        <div
+                          className={`flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
+                            isChecked
+                              ? "bg-emerald-600 text-white"
+                              : "border border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                          }`}
+                        >
+                          {isChecked && <Check size={12} />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {subjects.length === 0 && (
+                  <EmptyState
+                    title="No subjects registered"
+                    description="Create subjects first before assigning them to faculty."
+                  />
+                )}
+              </div>
+
+              {/* Assigned Class Sections */}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <School size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      Class Sections
+                    </h4>
+                    <Badge variant="emerald">{teacherClassIds.length}</Badge>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleSelectAllClasses}
+                      className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearAllClasses}
+                      className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  {classSections.map((cs) => {
+                    const isChecked = teacherClassIds.includes(cs.id);
+                    const isHomeroom = cs.class_teacher === selectedTeacher.id;
+                    return (
+                      <button
+                        key={cs.id}
+                        type="button"
+                        onClick={() => handleToggleClass(cs.id)}
+                        className={`touch-manipulation flex items-center justify-between p-3 rounded-xl border text-left transition-all ${
+                          isChecked
+                            ? "border-emerald-500 bg-emerald-50/70 dark:border-emerald-500/80 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100 shadow-xs"
+                            : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="text-xs font-bold truncate">
+                            {cs.standard} - {cs.section}
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            {isHomeroom ? "Homeroom Class Teacher" : "Teaching Assignment"}
+                          </p>
+                        </div>
+                        <div
+                          className={`flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
+                            isChecked
+                              ? "bg-emerald-600 text-white"
+                              : "border border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                          }`}
+                        >
+                          {isChecked && <Check size={12} />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Sticky Bottom Save Footer */}
+            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileSubjectSheetOpen(false)}
+                className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveTeacherAssignments}
+                disabled={isSavingTeacherAssignments}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-600/25 hover:bg-emerald-500 disabled:opacity-50"
+              >
+                <CheckCircle2 size={15} />
+                <span>{isSavingTeacherAssignments ? "Saving..." : "Save Assignments"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
