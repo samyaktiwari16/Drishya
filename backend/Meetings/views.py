@@ -1,4 +1,6 @@
 from datetime import timedelta
+import json
+from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -188,7 +190,187 @@ class LiveKitTokenView(APIView):
             "url": livekit_url,
             "room": room_name,
             "is_host": is_host,
+            "is_room_host": room.host_id == user.id,
             "can_publish": can_publish,
+        })
+
+
+def _livekit_http_url(url):
+    raw = (url or "").strip()
+    if raw.startswith("wss://"):
+        return "https://" + raw[6:]
+    if raw.startswith("ws://"):
+        return "http://" + raw[5:]
+    return raw
+
+
+class LiveKitModerateView(APIView):
+    """
+    POST /meetings/moderate/
+    Body: {
+      "meeting_id": <VideoRoom.id>,
+      "action": "mute" | "unmute",
+      "target_identity": "all" | "user-<id>"   (optional; defaults to "all")
+    }
+    Strictly restricted to the meeting conductor (room.host_id == request.user.id).
+    Uses LiveKit Server API to mute/unmute published microphone tracks and sends
+    a trusted server-originated data packet so clients sync their UI cleanly.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        raw_meeting_id = request.data.get("meeting_id")
+        if raw_meeting_id in (None, ""):
+            return Response(
+                {"detail": "meeting_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            meeting_id = int(raw_meeting_id)
+            if meeting_id <= 0 or isinstance(raw_meeting_id, bool):
+                raise ValueError("Invalid meeting_id")
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "meeting_id must be a valid positive integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        action = str(request.data.get("action") or "").strip().lower()
+        if action not in ("mute", "unmute"):
+            return Response(
+                {"detail": "action must be either 'mute' or 'unmute'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        room = VideoRoom.objects.filter(pk=meeting_id).first()
+        if not room:
+            return Response(
+                {"detail": "Meeting not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if room.status == VideoRoom.STATUS_ENDED:
+            return Response(
+                {"detail": "This class or meeting has already ended."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if room.host_id != request.user.id:
+            return Response(
+                {"detail": "Only the host who conducts this meeting can mute or unmute participants."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        raw_target = request.data.get("target_identity")
+        target_identity = str(raw_target).strip() if raw_target not in (None, "") else "all"
+        is_all = target_identity.lower() == "all"
+        host_identity = f"user-{room.host_id}"
+
+        if not is_all and target_identity == host_identity:
+            return Response(
+                {"detail": "Use your own microphone button to mute or unmute yourself."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        livekit_url = (getattr(settings, "LIVEKIT_URL", "") or "").strip()
+        api_key = (getattr(settings, "LIVEKIT_API_KEY", "") or "").strip()
+        api_secret = (getattr(settings, "LIVEKIT_API_SECRET", "") or "").strip()
+        if not livekit_url or not api_key or not api_secret:
+            return Response(
+                {"detail": "LiveKit is not configured on the server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        room_name = f"drishya-meeting-{room.id}"
+        host_name = (request.user.get_full_name() or "").strip() or request.user.username
+        muted = action == "mute"
+        http_url = _livekit_http_url(livekit_url)
+        control_payload = json.dumps({
+            "type": "host_mic_control",
+            "action": action,
+            "by": host_name,
+        }).encode("utf-8")
+
+        async def _execute_moderation():
+            affected_identities = []
+            affected_tracks = 0
+            failed = []
+
+            async with livekit_api.LiveKitAPI(
+                url=http_url,
+                api_key=api_key,
+                api_secret=api_secret,
+            ) as lkapi:
+                participants_resp = await lkapi.room.list_participants(
+                    livekit_api.ListParticipantsRequest(room=room_name)
+                )
+                targets = [
+                    p
+                    for p in participants_resp.participants
+                    if p.identity != host_identity and (is_all or p.identity == target_identity)
+                ]
+
+                for participant in targets:
+                    affected_identities.append(participant.identity)
+                    mic_tracks = [
+                        t
+                        for t in participant.tracks
+                        if t.source == livekit_api.TrackSource.MICROPHONE
+                    ]
+                    for track in mic_tracks:
+                        try:
+                            await lkapi.room.mute_published_track(
+                                livekit_api.MuteRoomTrackRequest(
+                                    room=room_name,
+                                    identity=participant.identity,
+                                    track_sid=track.sid,
+                                    muted=muted,
+                                )
+                            )
+                            affected_tracks += 1
+                        except Exception as track_exc:
+                            failed.append({
+                                "identity": participant.identity,
+                                "track_sid": track.sid,
+                                "error": str(track_exc),
+                            })
+
+                if affected_identities:
+                    try:
+                        await lkapi.room.send_data(
+                            livekit_api.SendDataRequest(
+                                room=room_name,
+                                data=control_payload,
+                                kind=livekit_api.DataPacket.Kind.RELIABLE,
+                                destination_identities=affected_identities,
+                                topic="drishya-moderation",
+                            )
+                        )
+                    except Exception as data_exc:
+                        failed.append({
+                            "identity": "data_channel",
+                            "error": str(data_exc),
+                        })
+
+            return affected_identities, affected_tracks, failed
+
+        try:
+            affected_identities, affected_tracks, failed = async_to_sync(_execute_moderation)()
+        except Exception as exc:
+            return Response(
+                {"detail": f"LiveKit moderation request failed: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response({
+            "status": "ok",
+            "action": action,
+            "room": room_name,
+            "target": "all" if is_all else target_identity,
+            "affected_identities": affected_identities,
+            "affected_tracks": affected_tracks,
+            "failed": failed,
         })
 
 

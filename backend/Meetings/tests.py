@@ -494,3 +494,177 @@ class LiveKitTokenEndpointTests(TestCase):
             self.client.force_authenticate(user=self.teacher_user)
             res = self.client.post("/meetings/token/", {"meeting_id": self.class_room.id}, format="json")
             self.assertEqual(res.status_code, 503)
+
+
+class LiveKitModerateEndpointTests(TestCase):
+    TEST_LK_SETTINGS = {
+        "LIVEKIT_URL": "wss://drishya-test.livekit.cloud",
+        "LIVEKIT_API_KEY": "APIkeyTest1234567890",
+        "LIVEKIT_API_SECRET": "SecretKeyTest1234567890SuperLongSecretValue",
+    }
+
+    def setUp(self):
+        self.client = APIClient()
+        self.teacher_host = User.objects.create_user(
+            username="mod_host", first_name="Anita", last_name="Rao", password="Password123!", role="TEACHER"
+        )
+        self.other_teacher = User.objects.create_user(
+            username="mod_other_teach", first_name="Vikram", last_name="Sen", password="Password123!", role="TEACHER"
+        )
+        self.student_1 = User.objects.create_user(
+            username="mod_stud1", first_name="Aarav", last_name="Patel", password="Password123!", role="STUDENT"
+        )
+        self.student_2 = User.objects.create_user(
+            username="mod_stud2", first_name="Diya", last_name="Nair", password="Password123!", role="STUDENT"
+        )
+        self.mgmt = User.objects.create_user(
+            username="mod_mgmt", password="Password123!", role="MANAGEMENT"
+        )
+        self.class_room = VideoRoom.objects.create(
+            title="Moderation Test Class",
+            room_type=VideoRoom.TYPE_CLASS,
+            host=self.teacher_host,
+            status=VideoRoom.STATUS_LIVE,
+        )
+
+    def _build_fake_lkapi(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+        from livekit import api as livekit_api
+
+        fake_participants = [
+            SimpleNamespace(
+                identity=f"user-{self.teacher_host.id}",
+                tracks=[SimpleNamespace(sid="TR_HOST", source=livekit_api.TrackSource.MICROPHONE)],
+            ),
+            SimpleNamespace(
+                identity=f"user-{self.student_1.id}",
+                tracks=[
+                    SimpleNamespace(sid="TR_S1_MIC", source=livekit_api.TrackSource.MICROPHONE),
+                    SimpleNamespace(sid="TR_S1_CAM", source=livekit_api.TrackSource.CAMERA),
+                ],
+            ),
+            SimpleNamespace(
+                identity=f"user-{self.student_2.id}",
+                tracks=[SimpleNamespace(sid="TR_S2_MIC", source=livekit_api.TrackSource.MICROPHONE)],
+            ),
+        ]
+
+        fake_room_svc = MagicMock()
+        fake_room_svc.list_participants = AsyncMock(return_value=SimpleNamespace(participants=fake_participants))
+        fake_room_svc.mute_published_track = AsyncMock(return_value=None)
+        fake_room_svc.send_data = AsyncMock(return_value=None)
+
+        fake_lk = MagicMock()
+        fake_lk.room = fake_room_svc
+        fake_lk.__aenter__ = AsyncMock(return_value=fake_lk)
+        fake_lk.__aexit__ = AsyncMock(return_value=False)
+        return fake_lk, fake_room_svc
+
+    def test_unauthenticated_and_validation(self):
+        self.assertEqual(
+            self.client.post("/meetings/moderate/", {"meeting_id": self.class_room.id, "action": "mute"}, format="json").status_code,
+            401,
+        )
+        self.client.force_authenticate(user=self.teacher_host)
+        self.assertEqual(
+            self.client.post("/meetings/moderate/", {"action": "mute"}, format="json").status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post("/meetings/moderate/", {"meeting_id": self.class_room.id, "action": "kick"}, format="json").status_code,
+            400,
+        )
+        # Host cannot mute self via moderate endpoint
+        self.assertEqual(
+            self.client.post(
+                "/meetings/moderate/",
+                {"meeting_id": self.class_room.id, "action": "mute", "target_identity": f"user-{self.teacher_host.id}"},
+                format="json",
+            ).status_code,
+            400,
+        )
+
+    def test_only_room_conductor_can_moderate(self):
+        from django.test import override_settings
+
+        with override_settings(**self.TEST_LK_SETTINGS):
+            for non_host in (self.student_1, self.mgmt, self.other_teacher):
+                self.client.force_authenticate(user=non_host)
+                res = self.client.post(
+                    "/meetings/moderate/",
+                    {"meeting_id": self.class_room.id, "action": "mute", "target_identity": "all"},
+                    format="json",
+                )
+                self.assertEqual(res.status_code, 403)
+
+    def test_host_mute_all_and_unmute_single_participant(self):
+        import json
+        from unittest.mock import patch
+        from django.test import override_settings
+
+        fake_lk, fake_room_svc = self._build_fake_lkapi()
+
+        with override_settings(**self.TEST_LK_SETTINGS), patch(
+            "Meetings.views.livekit_api.LiveKitAPI", return_value=fake_lk
+        ):
+            self.client.force_authenticate(user=self.teacher_host)
+
+            # 1) Mute All skips host and mutes only MICROPHONE tracks on both students
+            res_all = self.client.post(
+                "/meetings/moderate/",
+                {"meeting_id": self.class_room.id, "action": "mute", "target_identity": "all"},
+                format="json",
+            )
+            self.assertEqual(res_all.status_code, 200)
+            self.assertEqual(res_all.data["affected_tracks"], 2)
+            self.assertEqual(
+                res_all.data["affected_identities"],
+                [f"user-{self.student_1.id}", f"user-{self.student_2.id}"],
+            )
+            muted_sids = [c.args[0].track_sid for c in fake_room_svc.mute_published_track.call_args_list]
+            self.assertEqual(muted_sids, ["TR_S1_MIC", "TR_S2_MIC"])
+            self.assertTrue(all(c.args[0].muted for c in fake_room_svc.mute_published_track.call_args_list))
+
+            data_req = fake_room_svc.send_data.call_args.args[0]
+            self.assertEqual(data_req.topic, "drishya-moderation")
+            self.assertEqual(json.loads(data_req.data.decode("utf-8"))["action"], "mute")
+
+            # 2) Unmute single student targets only that student
+            fake_room_svc.mute_published_track.reset_mock()
+            fake_room_svc.send_data.reset_mock()
+
+            res_one = self.client.post(
+                "/meetings/moderate/",
+                {
+                    "meeting_id": self.class_room.id,
+                    "action": "unmute",
+                    "target_identity": f"user-{self.student_1.id}",
+                },
+                format="json",
+            )
+            self.assertEqual(res_one.status_code, 200)
+            self.assertEqual(res_one.data["affected_identities"], [f"user-{self.student_1.id}"])
+            self.assertEqual(res_one.data["affected_tracks"], 1)
+            unmute_req = fake_room_svc.mute_published_track.call_args.args[0]
+            self.assertEqual(unmute_req.track_sid, "TR_S1_MIC")
+            self.assertFalse(unmute_req.muted)
+
+            unmute_data_req = fake_room_svc.send_data.call_args.args[0]
+            self.assertEqual(list(unmute_data_req.destination_identities), [f"user-{self.student_1.id}"])
+            self.assertEqual(json.loads(unmute_data_req.data.decode("utf-8"))["action"], "unmute")
+
+    def test_token_endpoint_returns_is_room_host_flag(self):
+        from django.test import override_settings
+
+        with override_settings(**self.TEST_LK_SETTINGS):
+            self.client.force_authenticate(user=self.teacher_host)
+            host_res = self.client.post("/meetings/token/", {"meeting_id": self.class_room.id}, format="json")
+            self.assertEqual(host_res.status_code, 200)
+            self.assertTrue(host_res.data["is_room_host"])
+
+            # Another teacher joining the same class is NOT the room conductor
+            self.client.force_authenticate(user=self.other_teacher)
+            other_res = self.client.post("/meetings/token/", {"meeting_id": self.class_room.id}, format="json")
+            self.assertEqual(other_res.status_code, 200)
+            self.assertFalse(other_res.data["is_room_host"])

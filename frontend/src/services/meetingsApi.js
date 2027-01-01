@@ -4,6 +4,12 @@ const BASE = "/meetings";
 
 export const meetingsApi = {
   getLiveKitToken: (meetingId) => api.post(`${BASE}/token/`, { meeting_id: meetingId }),
+  moderateMic: (meetingId, action, targetIdentity = "all") =>
+    api.post(`${BASE}/moderate/`, {
+      meeting_id: meetingId,
+      action,
+      target_identity: targetIdentity,
+    }),
   getIceServers: () => api.get(`${BASE}/ice-servers/`),
   getOptions: () => api.get(`${BASE}/options/`),
   getRooms: (params = {}) => api.get(`${BASE}/rooms/`, { params }),

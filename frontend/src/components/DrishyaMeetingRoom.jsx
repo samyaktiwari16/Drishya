@@ -21,6 +21,7 @@ import {
   VideoOff,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import meetingsApi from "../services/meetingsApi";
@@ -47,17 +48,22 @@ const LIVEKIT_CONNECT_OPTIONS = {
 };
 
 /**
- * Ensures reliable two-way voice inside LiveKitRoom:
+ * Ensures reliable two-way voice and Google Meet-style host mic moderation inside LiveKitRoom:
  * 1) Publishes microphone FIRST, independently of camera, so a webcam failure
  *    or camera denial never prevents voice from working both ways.
  * 2) Explicitly subscribes to remote audio tracks on TrackPublished as a safeguard.
  * 3) Detects browser autoplay blocking (canPlayAudio === false) and provides both
  *    a visible "Enable Voice" button and automatic unlock on the next user gesture.
+ * 4) Gives the meeting conductor (isRoomHost) single-click Mute All / Unmute All
+ *    and per-participant Mute / Unmute controls via POST /meetings/moderate/.
+ * 5) Listens for trusted server-originated moderation data packets (participant === undefined)
+ *    to sync local mic UI and display an "Unmute Now" prompt when requested by the host.
  */
 function TwoWayAudioController({
+  meetingId,
   wantAudio,
   wantVideo,
-  isHost,
+  isRoomHost,
   roomName,
   onMediaWarning,
 }) {
@@ -70,11 +76,32 @@ function TwoWayAudioController({
   const [micError, setMicError] = useState("");
   const [enablingMic, setEnablingMic] = useState(false);
   const [canPublish, setCanPublish] = useState(true);
+  const [showParticipantsPanel, setShowParticipantsPanel] = useState(false);
+  const [moderatingKey, setModeratingKey] = useState(""); // "" | "all-mute" | "all-unmute" | identity
+  const [unmutePrompt, setUnmutePrompt] = useState(null); // { by: string } | null
   const publishedInitialRef = useRef(false);
+  const hostMutedRef = useRef(false);
 
   const remoteAudioCount = micTracks.filter(
     (t) => !t.participant.isLocal && t.publication?.isSubscribed && !t.publication?.isMuted
   ).length;
+
+  const getParticipantMicState = useCallback(
+    (participant) => {
+      const trackRef = micTracks.find((t) => t.participant.identity === participant.identity);
+      if (trackRef?.publication) {
+        return {
+          hasTrack: true,
+          isMuted: Boolean(trackRef.publication.isMuted),
+        };
+      }
+      const pubs = Array.from(participant.audioTrackPublications.values());
+      const micPub = pubs.find((p) => p.source === Track.Source.Microphone);
+      if (!micPub) return { hasTrack: false, isMuted: true };
+      return { hasTrack: true, isMuted: Boolean(micPub.isMuted) };
+    },
+    [micTracks]
+  );
 
   const handleEnableMic = useCallback(async () => {
     if (!room) return;
@@ -82,6 +109,8 @@ function TwoWayAudioController({
     setMicError("");
     try {
       await room.localParticipant.setMicrophoneEnabled(true, AUDIO_CAPTURE_DEFAULTS);
+      hostMutedRef.current = false;
+      setUnmutePrompt(null);
       toast.success("Microphone is live.");
     } catch (err) {
       const msg =
@@ -111,7 +140,40 @@ function TwoWayAudioController({
     }
   }, [room, startAudio]);
 
-  // Publish mic FIRST (sequentially before camera), and enforce remote audio subscriptions
+  const handleModerate = useCallback(
+    async (action, targetIdentity = "all", targetName = "all participants") => {
+      if (!isRoomHost || !meetingId) return;
+      const busyKey = targetIdentity === "all" ? `all-${action}` : targetIdentity;
+      setModeratingKey(busyKey);
+      try {
+        const res = await meetingsApi.moderateMic(meetingId, action, targetIdentity);
+        const count = res.data?.affected_identities?.length ?? 0;
+        if (targetIdentity === "all") {
+          toast.success(
+            action === "mute"
+              ? `Muted ${count} participant(s).`
+              : `Sent unmute request to ${count} participant(s).`
+          );
+        } else {
+          toast.success(
+            action === "mute"
+              ? `Muted ${targetName}.`
+              : `Requested ${targetName} to unmute.`
+          );
+        }
+      } catch (err) {
+        toast.error(
+          err?.response?.data?.detail || `Failed to ${action} ${targetName}.`
+        );
+      } finally {
+        setModeratingKey("");
+      }
+    },
+    [isRoomHost, meetingId]
+  );
+
+  // Publish mic FIRST (sequentially before camera), enforce remote audio subscriptions,
+  // and handle trusted server-originated moderation commands.
   useEffect(() => {
     if (!room) return;
 
@@ -149,7 +211,9 @@ function TwoWayAudioController({
 
       const allowed = room.localParticipant.permissions?.canPublish !== false;
       if (!allowed) {
-        onMediaWarning?.("You joined in listen-only mode (microphone publishing is disabled by the host).");
+        onMediaWarning?.(
+          "You joined in listen-only mode (microphone publishing is disabled by the host)."
+        );
         return;
       }
 
@@ -198,9 +262,51 @@ function TwoWayAudioController({
       syncPermissions();
     };
 
+    const handleDataReceived = async (payload, senderParticipant, _kind, topic) => {
+      if (topic !== "drishya-moderation") return;
+      // Only trust server-originated moderation messages (senderParticipant is undefined)
+      if (senderParticipant) return;
+
+      let msg;
+      try {
+        msg = JSON.parse(new TextDecoder().decode(payload));
+      } catch {
+        return;
+      }
+      if (msg?.type !== "host_mic_control") return;
+
+      const byLabel = msg.by || "The host";
+
+      if (msg.action === "mute") {
+        hostMutedRef.current = true;
+        setUnmutePrompt(null);
+        try {
+          await room.localParticipant.setMicrophoneEnabled(false);
+        } catch {
+          // Server already muted the published track
+        }
+        toast.info(`${byLabel} muted your microphone.`);
+      } else if (msg.action === "unmute") {
+        if (hostMutedRef.current) {
+          try {
+            await room.localParticipant.setMicrophoneEnabled(true, AUDIO_CAPTURE_DEFAULTS);
+            hostMutedRef.current = false;
+            setUnmutePrompt(null);
+            toast.success(`${byLabel} unmuted your microphone.`);
+            return;
+          } catch {
+            // Browser requires direct user click gesture; fall through to prompt banner
+          }
+        }
+        setUnmutePrompt({ by: byLabel });
+        toast.info(`${byLabel} asked you to unmute your microphone.`);
+      }
+    };
+
     room.on(RoomEvent.Connected, handleConnected);
     room.on(RoomEvent.TrackPublished, handleTrackPublished);
     room.on(RoomEvent.ParticipantPermissionsChanged, handlePermissionsChanged);
+    room.on(RoomEvent.DataReceived, handleDataReceived);
 
     if (room.state === ConnectionState.Connected) {
       publishMediaSequentially();
@@ -210,6 +316,7 @@ function TwoWayAudioController({
       room.off(RoomEvent.Connected, handleConnected);
       room.off(RoomEvent.TrackPublished, handleTrackPublished);
       room.off(RoomEvent.ParticipantPermissionsChanged, handlePermissionsChanged);
+      room.off(RoomEvent.DataReceived, handleDataReceived);
     };
   }, [room, wantAudio, wantVideo, onMediaWarning]);
 
@@ -243,7 +350,37 @@ function TwoWayAudioController({
         </button>
       )}
 
-      {/* Compact live two-way audio status strip */}
+      {/* Host Unmute Request Banner for participants */}
+      {unmutePrompt && !isMicrophoneEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/50 bg-emerald-950/70 px-4 py-2.5 text-xs text-emerald-100 shadow-lg">
+          <span className="inline-flex items-center gap-2 font-medium">
+            <Mic size={15} className="text-emerald-400 shrink-0" />
+            <span>
+              <strong>{unmutePrompt.by}</strong> asked you to unmute your microphone.
+            </span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleEnableMic}
+              disabled={enablingMic}
+              className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 text-xs font-bold text-slate-950 cursor-pointer disabled:opacity-50"
+            >
+              {enablingMic ? "Enabling…" : "Unmute Now"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setUnmutePrompt(null)}
+              aria-label="Dismiss prompt"
+              className="rounded-lg p-1 text-emerald-300 hover:bg-emerald-900/60 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Compact live two-way audio status + host moderation bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-3">
           {!canPublish ? (
@@ -300,18 +437,140 @@ function TwoWayAudioController({
             <Users size={13} />
             <span>
               {remoteParticipants.length} remote
-              {remoteParticipants.length > 0 && ` • ${remoteAudioCount} mic${remoteAudioCount === 1 ? "" : "s"} active`}
+              {remoteParticipants.length > 0 &&
+                ` • ${remoteAudioCount} mic${remoteAudioCount === 1 ? "" : "s"} active`}
             </span>
           </span>
         </div>
 
-        {isHost && (
-          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
-            <ShieldCheck size={13} />
-            <span>Host ({roomName})</span>
-          </span>
+        {/* Host-Only Google Meet Style Mic Controls */}
+        {isRoomHost && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="hidden lg:inline-flex items-center gap-1 font-semibold text-emerald-400 mr-1">
+              <ShieldCheck size={13} />
+              <span>Host ({roomName})</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={() => handleModerate("mute", "all")}
+              disabled={remoteParticipants.length === 0 || moderatingKey !== ""}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-600/20 hover:bg-rose-600 hover:text-white px-2.5 py-1 font-bold text-rose-300 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Mute all participants' microphones"
+            >
+              <MicOff size={12} />
+              <span>{moderatingKey === "all-mute" ? "Muting…" : "Mute All"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleModerate("unmute", "all")}
+              disabled={remoteParticipants.length === 0 || moderatingKey !== ""}
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-600/20 hover:bg-emerald-600 hover:text-white px-2.5 py-1 font-bold text-emerald-300 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Unmute / request unmute for all participants"
+            >
+              <Mic size={12} />
+              <span>{moderatingKey === "all-unmute" ? "Unmuting…" : "Unmute All"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowParticipantsPanel((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+                showParticipantsPanel
+                  ? "border-emerald-500 bg-emerald-600 text-white"
+                  : "border-slate-700 bg-slate-800 text-slate-200 hover:border-emerald-500/60"
+              }`}
+              title="Manage individual participant microphones"
+            >
+              <Users size={12} />
+              <span>Controls ({remoteParticipants.length})</span>
+            </button>
+          </div>
         )}
       </div>
+
+      {/* Host-Only Individual Participant Mic Control Panel */}
+      {isRoomHost && showParticipantsPanel && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/95 p-3.5 shadow-xl space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
+                <ShieldCheck size={14} className="text-emerald-400" />
+                <span>Participant Microphone Controls</span>
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Mute or unmute individual participants, or use Mute All / Unmute All above.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowParticipantsPanel(false)}
+              aria-label="Close participant controls"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          {remoteParticipants.length === 0 ? (
+            <p className="py-3 text-center text-xs text-slate-400">
+              No other participants have joined yet.
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 max-h-48 overflow-y-auto pr-1">
+              {remoteParticipants.map((p) => {
+                const micState = getParticipantMicState(p);
+                const label = p.name || p.identity;
+                const isBusy = moderatingKey === p.identity;
+                const nextAction = micState.isMuted ? "unmute" : "mute";
+
+                return (
+                  <div
+                    key={p.identity}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-white truncate">{label}</p>
+                      <p
+                        className={`text-[10px] font-medium ${
+                          !micState.hasTrack
+                            ? "text-slate-500"
+                            : micState.isMuted
+                            ? "text-rose-400"
+                            : "text-emerald-400"
+                        }`}
+                      >
+                        {!micState.hasTrack
+                          ? "Mic not active"
+                          : micState.isMuted
+                          ? "Muted"
+                          : "Speaking / Live"}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isBusy || moderatingKey.startsWith("all-")}
+                      onClick={() => handleModerate(nextAction, p.identity, label)}
+                      className={`shrink-0 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-40 ${
+                        micState.isMuted
+                          ? "border-emerald-500/40 bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600 hover:text-white"
+                          : "border-rose-500/40 bg-rose-600/20 text-rose-300 hover:bg-rose-600 hover:text-white"
+                      }`}
+                    >
+                      {micState.isMuted ? <Mic size={12} /> : <MicOff size={12} />}
+                      <span>
+                        {isBusy ? "…" : micState.isMuted ? "Unmute" : "Mute"}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -329,7 +588,7 @@ export default function DrishyaMeetingRoom({
   audio = true,
   className = "",
 }) {
-  const [connection, setConnection] = useState(null); // { token, url, room, is_host, can_publish }
+  const [connection, setConnection] = useState(null); // { token, url, room, is_host, is_room_host, can_publish }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [mediaError, setMediaError] = useState("");
@@ -385,6 +644,7 @@ export default function DrishyaMeetingRoom({
           url: serverUrl,
           room: data.room,
           is_host: Boolean(data.is_host),
+          is_room_host: Boolean(data.is_room_host),
           can_publish: data.can_publish !== false,
         });
       } catch (err) {
@@ -509,9 +769,10 @@ export default function DrishyaMeetingRoom({
         className="w-full"
       >
         <TwoWayAudioController
+          meetingId={meetingId}
           wantAudio={audio}
           wantVideo={video}
-          isHost={connection.is_host}
+          isRoomHost={connection.is_room_host}
           roomName={connection.room}
           onMediaWarning={setMediaError}
         />
